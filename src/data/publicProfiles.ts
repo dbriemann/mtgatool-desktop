@@ -135,6 +135,7 @@ export interface ProfileAccount {
 export interface RecentRecord {
   wins: number;
   losses: number;
+  draws?: number;
 }
 
 export interface PlayerProfile {
@@ -219,6 +220,7 @@ export interface PlayerDeckRow {
   id: string;
   games: number;
   wins: number;
+  draws?: number;
   last_played: string | null;
   deck: {
     name?: string;

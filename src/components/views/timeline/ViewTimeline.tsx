@@ -4,6 +4,11 @@ import { useSelector } from "react-redux";
 import { useCardArtCrop } from "../../../hooks/useCardImage";
 import { AppState } from "../../../redux/stores/rendererStore";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
+import {
+  cumulativeWinrates,
+  currentMatchStreak,
+  matchRecord,
+} from "../../../utils/matchResults";
 import FormatToggle, { MatchFormat } from "../../ui/FormatToggle";
 import Section from "../../ui/Section";
 import { MatchData } from "../history/convertDbMatchData";
@@ -346,6 +351,8 @@ interface DeckStat {
   name: string;
   games: number;
   wins: number;
+  losses: number;
+  draws: number;
   color: string;
   tileId: number;
   firstTs: number;
@@ -365,8 +372,9 @@ function DeckPanel({ deck }: { deck?: DeckStat }): JSX.Element {
     );
   }
 
-  const losses = deck.games - deck.wins;
-  const wr = deck.games ? (deck.wins / deck.games) * 100 : 0;
+  const { losses } = deck;
+  const decided = deck.wins + losses;
+  const wr = decided ? (deck.wins / decided) * 100 : 0;
   const dateRange =
     deck.firstTs && deck.lastTs
       ? `${new Date(deck.firstTs).toLocaleDateString()} – ${new Date(
@@ -419,6 +427,7 @@ function DeckPanel({ deck }: { deck?: DeckStat }): JSX.Element {
         </span>
         <span style={{ color: "var(--color-text-dark)" }}>
           {deck.wins}-{losses}
+          {deck.draws ? `-${deck.draws} (W-L-D)` : ""}
         </span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -451,16 +460,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       .filter((m) => (format === "limited") === isLimitedEventId(m.eventId))
       .sort((a, b) => a.timestamp - b.timestamp);
 
-    const total = matches.length;
-    const wins = matches.filter((m) => m.win).length;
-    const losses = total - wins;
-
-    // Cumulative win-rate over time.
-    let running = 0;
-    const winrateSeries: Pt[] = matches.map((m, i) => {
-      if (m.win) running += 1;
-      return { x: i, y: (running / (i + 1)) * 100 };
-    });
+    const { total, wins, losses, draws, winrate } = matchRecord(matches);
+    const winrateSeries: Pt[] = cumulativeWinrates(matches);
 
     // The played deck's name (playerDeckName is actually the player's name).
     const deckNameOf = (m: MatchData): string =>
@@ -476,6 +477,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
           name,
           games: 0,
           wins: 0,
+          losses: 0,
+          draws: 0,
           color: deckColorFor(name),
           tileId: m.internalMatch?.playerDeck?.deckTileId || 0,
           firstTs: m.timestamp,
@@ -486,7 +489,9 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
         deckMap.set(name, d);
       }
       d.games += 1;
-      if (m.win) d.wins += 1;
+      if (m.playerWins > m.playerLosses) d.wins += 1;
+      else if (m.playerWins < m.playerLosses) d.losses += 1;
+      else d.draws += 1;
       d.firstTs = Math.min(d.firstTs, m.timestamp);
       d.lastTs = Math.max(d.lastTs, m.timestamp);
       const cls = matchClass(m.internalMatch?.player);
@@ -599,16 +604,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
     const rank = buildRankChart(matches);
 
     // Current streak (from most recent).
-    let streak = 0;
-    let streakWin = false;
-    for (let i = matches.length - 1; i >= 0; i -= 1) {
-      if (i === matches.length - 1) {
-        streakWin = matches[i].win;
-        streak = 1;
-      } else if (matches[i].win === streakWin) {
-        streak += 1;
-      } else break;
-    }
+    const { length: streak, wins: streakWin } = currentMatchStreak(matches);
 
     // Season resets. The x axis is match index, not time, so a season start
     // lands on the first match played after it — matches carry no seasonOrdinal
@@ -634,7 +630,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       total,
       wins,
       losses,
-      winrate: total ? (wins / total) * 100 : 0,
+      draws,
+      winrate,
       winrateSeries,
       rank,
       deckBands,
@@ -689,9 +686,18 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
               value={`${data.winrate.toFixed(1)}%`}
               color={data.winrate >= 50 ? "var(--color-g)" : "var(--color-r)"}
             />
-            <Stat label="Record" value={`${data.wins}-${data.losses}`} />
             <Stat
-              label={data.streakWin ? "Win streak" : "Loss streak"}
+              label="Record"
+              value={`${data.wins}-${data.losses}${
+                data.draws ? `-${data.draws} (W-L-D)` : ""
+              }`}
+            />
+            <Stat
+              label={
+                data.streak
+                  ? `${data.streakWin ? "Win" : "Loss"} streak`
+                  : "Current streak"
+              }
               value={`${data.streak}`}
               color={data.streakWin ? "var(--color-g)" : "var(--color-r)"}
             />
@@ -803,7 +809,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
                   }}
                 >
                   {data.decks.map((d) => {
-                    const wr = d.games ? (d.wins / d.games) * 100 : 0;
+                    const decided = d.wins + d.losses;
+                    const wr = decided ? (d.wins / decided) * 100 : 0;
                     return (
                       <div
                         key={d.name}
@@ -836,7 +843,9 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
                             fontSize: "13px",
                           }}
                         >
-                          {d.wins}-{d.games - d.wins} ({wr.toFixed(0)}%)
+                          {d.wins}-{d.losses}
+                          {d.draws ? `-${d.draws} (W-L-D)` : ""} (
+                          {wr.toFixed(0)}%)
                         </span>
                       </div>
                     );

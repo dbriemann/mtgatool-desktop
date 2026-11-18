@@ -51,11 +51,15 @@ export default function ProfileDeckRow({
         gameWins: 0,
         gameLosses: 0,
         matchWins: row.wins,
-        matchLosses: row.games - row.wins,
+        matchLosses: row.games - row.wins - (row.draws || 0),
+        matchDraws: row.draws || 0,
       },
       totalGames: row.games,
       cardWinrates: {},
-      winrate: row.games ? (row.wins / row.games) * 100 : 0,
+      winrate:
+        row.games - (row.draws || 0) > 0
+          ? (row.wins / (row.games - (row.draws || 0))) * 100
+          : 0,
     };
     // resolvedCards is the point: the colors above are only right once the
     // lookups have come back.

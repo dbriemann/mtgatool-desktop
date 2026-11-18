@@ -24,6 +24,7 @@ import { toMMSS } from "../../../utils/dateTo";
 import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPlayerNameWithoutSuffix from "../../../utils/getPlayerNameWithoutSuffix";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
+import { resultColor } from "../../../utils/matchResults";
 import Colors from "../../../utils/mtga/colors";
 import Deck from "../../../utils/mtga/deck";
 import ActionLogV2 from "../../action-log-v2";
@@ -168,7 +169,6 @@ export default function PublicMatchView({
   }
 
   const isLimited = isLimitedEventId(match.event_id || "");
-  const won = match.player_wins > match.player_losses;
   const playerName =
     profile?.username ||
     cleanUsername(
@@ -225,7 +225,9 @@ export default function PublicMatchView({
           />
           <div
             className="match-top-result"
-            style={{ color: `var(--color-${won ? "g" : "r"})` }}
+            style={{
+              color: resultColor(match.player_wins, match.player_losses),
+            }}
           >
             {`${match.player_wins}-${match.player_losses}`}
           </div>

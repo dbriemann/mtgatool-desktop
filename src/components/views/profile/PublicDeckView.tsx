@@ -88,7 +88,8 @@ export default function PublicDeckView({
   }
 
   const wins = row?.wins ?? 0;
-  const games = row?.games ?? 0;
+  const draws = row?.draws ?? 0;
+  const games = (row?.games ?? 0) - draws;
 
   return (
     <div className="profile-view">
@@ -126,7 +127,7 @@ export default function PublicDeckView({
             deck={deck}
             showWildcards={loggedIn}
             recordSlot={
-              games > 0 ? (
+              games + draws > 0 ? (
                 <div
                   className="shared-deck-record"
                   title={
@@ -137,7 +138,9 @@ export default function PublicDeckView({
                       : undefined
                   }
                 >
-                  <span className="record">{`${wins}-${games - wins}`}</span>
+                  <span className="record">{`${wins}-${games - wins}${
+                    draws ? `-${draws} (W-L-D)` : ""
+                  }`}</span>
                   <span
                     className="percent"
                     style={{
@@ -147,7 +150,7 @@ export default function PublicDeckView({
                           : "var(--color-r)",
                     }}
                   >
-                    {`${((wins / games) * 100).toFixed(0)}%`}
+                    {`${(games ? (wins / games) * 100 : 0).toFixed(0)}%`}
                   </span>
                   <span className="record-label">win rate</span>
                 </div>

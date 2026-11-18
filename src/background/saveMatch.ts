@@ -1,35 +1,14 @@
 import postChannelMessage from "../broadcastChannel/postChannelMessage";
 import { DEFAULT_TILE } from "../constants";
 import { InternalMatch, JumpstartThemes } from "../types";
-import { ResultSpec } from "../types/greTypes";
 import remote from "../utils/electron/remoteWrapper";
 import getJumpstartThemes, { themeCards } from "../utils/getJumpstartThemes";
 import getToolVersion from "../utils/getToolVersion";
+import { countGameResults } from "../utils/matchResults";
 import getMatchGameMvp from "./getMatchMvp";
 import getOpponentDeck from "./getOpponentDeck";
 import globalStore from "./store";
 import { setMatchStarted } from "./store/currentMatchStore";
-
-function matchResults(results: ResultSpec[]): number[] {
-  let playerWins = 0;
-  let opponentWins = 0;
-  let draws = 0;
-  const { currentMatch } = globalStore;
-  results.forEach((res) => {
-    if (res.scope == "MatchScope_Game") {
-      if (res.result == "ResultType_Draw") {
-        draws += 1;
-      } else if (res.winningTeamId == currentMatch.playerSeat) {
-        playerWins += 1;
-      }
-      if (res.winningTeamId == currentMatch.oppSeat) {
-        opponentWins += 1;
-      }
-    }
-  });
-
-  return [playerWins, opponentWins, draws];
-}
 
 // Calculates derived data for storage.
 // This is called when a match is complete, before saving.
@@ -49,8 +28,10 @@ function generateInternalMatch(): InternalMatch {
   const playerDeck = globalStore.currentMatch.originalDeck.getSave();
   const oppDeck = getOpponentDeck();
 
-  const [playerWins, opponentWins, draws] = matchResults(
-    currentMatch.gameInfo.results
+  const { playerWins, opponentWins, draws } = countGameResults(
+    currentMatch.gameInfo.results,
+    currentMatch.playerSeat,
+    currentMatch.oppSeat
   );
 
   const newMatch: InternalMatch = {
@@ -76,11 +57,16 @@ function generateInternalMatch(): InternalMatch {
     toolRunFromSource: !remote?.app.isPackaged,
     arenaId: currentMatch.player.name,
     playerDeckHash: globalStore.currentMatch.originalDeck.getHash(),
-    mvp: getMatchGameMvp(
-      currentMatch.matchGameStats,
-      globalStore.currentActionLog,
-      playerWins > opponentWins ? currentMatch.playerSeat : currentMatch.oppSeat
-    ),
+    mvp:
+      playerWins === opponentWins
+        ? undefined
+        : getMatchGameMvp(
+            currentMatch.matchGameStats,
+            globalStore.currentActionLog,
+            playerWins > opponentWins
+              ? currentMatch.playerSeat
+              : currentMatch.oppSeat
+          ),
     actionLog: globalStore.currentActionLog as any,
     type: "match",
   };

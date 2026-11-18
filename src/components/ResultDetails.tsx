@@ -4,127 +4,62 @@ interface ResultDetailsProps {
   match: InternalMatch;
 }
 
-export default function ResultDetails(props: ResultDetailsProps): JSX.Element {
-  const { match } = props;
-
-  const colStyle: React.CSSProperties = {
-    display: "flex",
-    flexDirection: "column",
-  };
-
-  let g1OnThePlay: boolean | -1 = -1;
-  let g2OnThePlay: boolean | -1 = -1;
-  let g3OnThePlay: boolean | -1 = -1;
-
-  const hasPlayDrawData = match && match.toolVersion >= 262400;
-  if (hasPlayDrawData) {
-    g1OnThePlay = match.gameStats[0]
-      ? match.player.seat == match.gameStats[0].onThePlay
-      : false;
-    g2OnThePlay = match.gameStats[1]
-      ? match.player.seat == match.gameStats[1].onThePlay
-      : false;
-    g3OnThePlay = match.gameStats[2]
-      ? match.player.seat == match.gameStats[2].onThePlay
-      : false;
-  } else {
-    // This is fundamentally wrong, it assumes players are always
-    // on the play if they lost before and viceversa. This is
-    // because we are not storing who played first on each game!
-    g1OnThePlay = match.player.seat == match.onThePlay;
-    g2OnThePlay =
-      match && match.gameStats[0] && match.gameStats[1]
-        ? match.gameStats[0].winner !== match.player.seat
-        : -1;
-    g3OnThePlay =
-      match && match.gameStats[1] && match.gameStats[2]
-        ? match.gameStats[1].winner !== match.player.seat
-        : -1;
-  }
-
-  let g1Title;
-  if (match.gameStats[0]) {
-    g1Title =
-      (g1OnThePlay ? "On the Play, " : "On the Draw, ") +
-      (match.gameStats[0].winner == match.player.seat ? "Win" : "Loss");
-  } else {
-    g1Title = "Not played";
-  }
-
-  let g2Title;
-  if (match.gameStats[1]) {
-    g2Title =
-      (g2OnThePlay ? "On the Play, " : "On the Draw, ") +
-      (match.gameStats[1].winner == match.player.seat ? "Win" : "Loss");
-  } else {
-    g2Title = "Not played";
-  }
-
-  let g3Title;
-  if (match.gameStats[2]) {
-    g3Title =
-      (g3OnThePlay ? "On the Play, " : "On the Draw, ") +
-      (match.gameStats[2].winner == match.player.seat ? "Win" : "Loss");
-  } else {
-    g3Title = "Not played";
-  }
+export default function ResultDetails({
+  match,
+}: ResultDetailsProps): JSX.Element {
+  const gameNumbers = Object.keys(match.gameStats).map(Number);
+  const count = Math.max(3, ...gameNumbers.map((n) => n + 1));
+  const hasPlayDrawData = match.toolVersion >= 262400;
 
   return (
     <div className="result-details">
-      <div title={g1Title} style={colStyle}>
-        <div className={g1OnThePlay ? "ontheplaytext" : "onthedrawtext"}>
-          {g1OnThePlay ? "P" : "D"}
-        </div>
-        <div
-          className={
-            match.gameStats[0] && match.gameStats[0].winner == match.player.seat
-              ? "ontheplay"
-              : "onthedraw"
+      {Array.from({ length: count }, (_, i) => {
+        const game = match.gameStats[i];
+        const previous = match.gameStats[i - 1];
+        let onThePlay: boolean | undefined;
+        if (game) {
+          if (hasPlayDrawData) {
+            if (game.onThePlay > 0)
+              onThePlay = game.onThePlay === match.player.seat;
+          } else if (i === 0) {
+            if (match.onThePlay > 0)
+              onThePlay = match.onThePlay === match.player.seat;
+          } else if (previous && previous.winner > 0) {
+            onThePlay = previous.winner !== match.player.seat;
           }
-        />
-      </div>
-      <div title={g2Title} style={colStyle}>
-        {match.gameStats[1] ? (
-          <>
-            <div className={g2OnThePlay ? "ontheplaytext" : "onthedrawtext"}>
-              {g2OnThePlay ? "P" : "D"}
-            </div>
-            <div
-              className={
-                match.gameStats[1].winner == match.player.seat
-                  ? "ontheplay"
-                  : "onthedraw"
-              }
-            />
-          </>
-        ) : (
-          <>
-            <div className="notplayedtext">-</div>
-            <div className="notplayed" />
-          </>
-        )}
-      </div>
-      <div title={g3Title} style={colStyle}>
-        {match.gameStats[2] ? (
-          <>
-            <div className={g3OnThePlay ? "ontheplaytext" : "onthedrawtext"}>
-              {g3OnThePlay ? "P" : "D"}
-            </div>
-            <div
-              className={
-                match.gameStats[2].winner == match.player.seat
-                  ? "ontheplay"
-                  : "onthedraw"
-              }
-            />
-          </>
-        ) : (
-          <>
-            <div className="notplayedtext">-</div>
-            <div className="notplayed" />
-          </>
-        )}
-      </div>
+        }
+        const drawn = game && !game.winner;
+        const won = game && game.winner === match.player.seat;
+        let outcome = "Loss";
+        let gameClass = "onthedraw";
+        if (!game) gameClass = "notplayed";
+        else if (drawn) {
+          outcome = "Draw";
+          gameClass = "drawn-game";
+        } else if (won) {
+          outcome = "Win";
+          gameClass = "ontheplay";
+        }
+        let playLabel = "";
+        let playText = "-";
+        let playClass = "notplayedtext";
+        if (onThePlay !== undefined) {
+          playLabel = onThePlay ? "On the Play, " : "On the Draw, ";
+          playText = onThePlay ? "P" : "D";
+          playClass = onThePlay ? "ontheplaytext" : "onthedrawtext";
+        }
+        const title = game ? playLabel + outcome : "Not played";
+        return (
+          <div
+            key={i}
+            title={title}
+            style={{ display: "flex", flexDirection: "column" }}
+          >
+            <div className={playClass}>{playText}</div>
+            <div className={gameClass}>{drawn ? "=" : null}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }

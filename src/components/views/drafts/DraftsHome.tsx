@@ -18,6 +18,7 @@ import { InternalDraftv2 } from "../../../types";
 import isElectron from "../../../utils/electron/isElectron";
 import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPopupClass from "../../../utils/getPopupClass";
+import { matchRecord } from "../../../utils/matchResults";
 import timeAgo from "../../../utils/timeAgo";
 import InputContainer from "../../InputContainer";
 import PagingControls from "../../PagingControls";
@@ -185,15 +186,12 @@ export default function DraftsHome(props: DraftsHomeProps) {
   const stats = useMemo(() => {
     const eventIds = new Set(filteredRecords.map((r) => r.draft.eventId));
     const minTime = filterDate.getTime();
-    let wins = 0;
-    let losses = 0;
-    matchesData.forEach((match) => {
-      if (!eventIds.has(match.eventId)) return;
-      if (match.timestamp < minTime) return;
-      if (match.win) wins += 1;
-      else losses += 1;
-    });
-    return { wins, losses, matches: wins + losses };
+    const record = matchRecord(
+      matchesData.filter(
+        (match) => eventIds.has(match.eventId) && match.timestamp >= minTime
+      )
+    );
+    return { ...record, matches: record.total };
   }, [filteredRecords, matchesData, filterDate]);
 
   const pagingControlProps = usePagingControls(filteredRecords.length, 25);
@@ -207,8 +205,7 @@ export default function DraftsHome(props: DraftsHomeProps) {
     }
   }, [pageIndex, pageCount, gotoPage]);
 
-  const winrate =
-    stats.matches > 0 ? Math.round((stats.wins / stats.matches) * 100) : null;
+  const winrate = stats.decided > 0 ? Math.round(stats.winrate) : null;
 
   return (
     <>
@@ -273,7 +270,9 @@ export default function DraftsHome(props: DraftsHomeProps) {
                 {stats.matches === 1 ? " match" : " matches"}
               </div>
               <div>
-                <span>{`${stats.wins} - ${stats.losses}`}</span>
+                <span>{`${stats.wins} - ${stats.losses}${
+                  stats.draws ? ` - ${stats.draws} (W-L-D)` : ""
+                }`}</span>
               </div>
               {winrate !== null && (
                 <div>

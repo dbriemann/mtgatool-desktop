@@ -7,6 +7,7 @@ import { useCards } from "../../../hooks/useCard";
 import { AppState } from "../../../redux/stores/rendererStore";
 import { StatsDeck } from "../../../types/dbTypes";
 import formatPercent from "../../../utils/formatPercent";
+import { currentMatchStreak, matchRecord } from "../../../utils/matchResults";
 import Deck from "../../../utils/mtga/deck";
 import { normalApproximationInterval } from "../../../utils/statsFns";
 import vodiFn from "../../../utils/voidfn";
@@ -17,17 +18,6 @@ import BestRanksFeed from "./BestRanksFeed";
 
 interface ViewHomeProps {
   matchesData?: MatchData[];
-}
-
-function winStats(matches: MatchData[]) {
-  const total = matches.length;
-  const wins = matches.filter((m) => m.win).length;
-  return {
-    total,
-    wins,
-    losses: total - wins,
-    winrate: total ? (wins / total) * 100 : 0,
-  };
 }
 
 /**
@@ -144,25 +134,16 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
     const matches = [...(matchesData || [])].sort(
       (a, b) => a.timestamp - b.timestamp
     );
-    const all = winStats(matches);
-    const recent = winStats(matches.slice(-30));
+    const all = matchRecord(matches);
+    const recent = matchRecord(matches.slice(-30));
 
     // Current streak (from most recent).
-    let streak = 0;
-    let streakWin = false;
-    for (let i = matches.length - 1; i >= 0; i -= 1) {
-      if (i === matches.length - 1) {
-        streakWin = matches[i].win;
-        streak = 1;
-      } else if (matches[i].win === streakWin) {
-        streak += 1;
-      } else break;
-    }
+    const { length: streak, wins: streakWin } = currentMatchStreak(matches);
 
     let bestWinStreak = 0;
     let run = 0;
     matches.forEach((m) => {
-      if (m.win) {
+      if (m.playerWins > m.playerLosses) {
         run += 1;
         bestWinStreak = Math.max(bestWinStreak, run);
       } else {
@@ -172,18 +153,27 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
 
     const agg = new Map<
       string,
-      { games: number; wins: number; lastTs: number; pd: any }
+      {
+        games: number;
+        wins: number;
+        losses: number;
+        draws: number;
+        lastTs: number;
+        pd: any;
+      }
     >();
     matches.forEach((m) => {
       const pd = m.internalMatch?.playerDeck;
       const id = pd?.id || pd?.name || "unknown";
       let d = agg.get(id);
       if (!d) {
-        d = { games: 0, wins: 0, lastTs: 0, pd };
+        d = { games: 0, wins: 0, losses: 0, draws: 0, lastTs: 0, pd };
         agg.set(id, d);
       }
-      d.games += 1;
-      if (m.win) d.wins += 1;
+      if (m.playerWins !== m.playerLosses) d.games += 1;
+      else d.draws += 1;
+      if (m.playerWins < m.playerLosses) d.losses += 1;
+      if (m.playerWins > m.playerLosses) d.wins += 1;
       d.lastTs = Math.max(d.lastTs, m.timestamp);
     });
 
@@ -197,8 +187,11 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
     return { all, recent, streak, streakWin, bestWinStreak, played };
   }, [matchesData]);
 
-  const allInterval = winrateInterval(stats.all.wins, stats.all.total);
-  const recentInterval = winrateInterval(stats.recent.wins, stats.recent.total);
+  const allInterval = winrateInterval(stats.all.wins, stats.all.decided);
+  const recentInterval = winrateInterval(
+    stats.recent.wins,
+    stats.recent.decided
+  );
 
   // A deck's colors are read off its lands, which means a card lookup — and
   // those answer from a worker. Nothing had fetched them, so on a cold open
@@ -236,7 +229,8 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
             gameWins: 0,
             gameLosses: 0,
             matchWins: d.wins,
-            matchLosses: d.games - d.wins,
+            matchLosses: d.losses,
+            matchDraws: d.draws,
           },
           totalGames: d.games,
           cardWinrates: {},
@@ -288,7 +282,9 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
             title={allInterval.title}
           />
           <Metric
-            value={`${stats.all.wins}-${stats.all.losses}`}
+            value={`${stats.all.wins}-${stats.all.losses}${
+              stats.all.draws ? `-${stats.all.draws} (W-L-D)` : ""
+            }`}
             label="Record"
           />
           <Metric
@@ -301,7 +297,11 @@ export default function ViewHome(props: ViewHomeProps): JSX.Element {
             title={recentInterval.title}
           />
           <Metric
-            value={`${stats.streak}${stats.streakWin ? "W" : "L"}`}
+            value={
+              stats.streak
+                ? `${stats.streak}${stats.streakWin ? "W" : "L"}`
+                : "—"
+            }
             label="Current streak"
             color={stats.streakWin ? "var(--color-g)" : "var(--color-r)"}
           />

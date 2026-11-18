@@ -87,7 +87,8 @@ export default function ViewExploreDeck(): JSX.Element {
   const totals = useMemo(() => {
     const games = versions.reduce((s, v) => s + v.games, 0);
     const wins = versions.reduce((s, v) => s + v.wins, 0);
-    return { games, wins, losses: games - wins };
+    const losses = versions.reduce((s, v) => s + v.losses, 0);
+    return { games, wins, losses, draws: games - wins - losses };
   }, [versions]);
 
   const average = useMemo(
@@ -163,7 +164,8 @@ export default function ViewExploreDeck(): JSX.Element {
           </div>
           <div style={{ fontSize: "13px", color: "var(--color-text-dark)" }}>
             {getEventPrettyName(id)} · {totals.games} games · {totals.wins}-
-            {totals.losses} ·{" "}
+            {totals.losses}
+            {totals.draws ? `-${totals.draws} (W-L-D)` : ""} ·{" "}
             {versions.length === 1
               ? "1 version"
               : `${versions.length} versions`}

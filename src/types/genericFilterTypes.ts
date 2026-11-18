@@ -85,7 +85,7 @@ export interface MinMaxFilterType<D> extends FilterTypeBase {
 
 export interface InBoolFilterType<D> extends FilterTypeBase {
   type: "inbool";
-  id: FilterKeys<D, boolean>;
+  id: FilterKeys<D, boolean | null>;
   value: InBoolFilter;
 }
 

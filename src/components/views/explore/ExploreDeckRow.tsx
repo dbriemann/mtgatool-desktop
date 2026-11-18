@@ -51,7 +51,11 @@ export default function ExploreDeckRow({ row }: { row: Row }): JSX.Element {
           className="decks-table-deck-item"
           style={{ color: "var(--color-text-dark)", fontSize: "13px" }}
         >
-          {row.games} games · {row.wins}-{row.losses} ·{" "}
+          {row.games} games · {row.wins}-{row.losses}
+          {row.games > row.wins + row.losses
+            ? `-${row.games - row.wins - row.losses} (W-L-D)`
+            : ""}{" "}
+          ·{" "}
           {row.versions && row.versions > 1
             ? `${row.versions} versions`
             : `${row.pilots} pilot${row.pilots === 1 ? "" : "s"}`}

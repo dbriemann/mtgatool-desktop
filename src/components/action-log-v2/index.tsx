@@ -27,6 +27,7 @@ function getLineComponent(type: ActionLogLineType) {
   let lineComponent = DefaultLineComponent;
 
   switch (type) {
+    case "GAME_DRAW":
     case "WIN":
       lineComponent = LineWin;
       break;

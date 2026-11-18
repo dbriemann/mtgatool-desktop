@@ -63,6 +63,7 @@ export interface StatsDeck {
     gameLosses: number;
     matchWins: number;
     matchLosses: number;
+    matchDraws?: number;
   };
   totalGames: number;
   cardWinrates: Record<number, CardWinrateData>;

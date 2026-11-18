@@ -74,6 +74,7 @@ export default function DecksList(props: DeckListProps) {
         gameLosses: 0,
         matchWins: 0,
         matchLosses: 0,
+        matchDraws: 0,
       };
 
       hashes.forEach((h) => {
@@ -82,6 +83,7 @@ export default function DecksList(props: DeckListProps) {
         deckStats.gameLosses += d.stats.gameLosses;
         deckStats.matchWins += d.stats.matchWins;
         deckStats.matchLosses += d.stats.matchLosses;
+        deckStats.matchDraws += d.stats.matchDraws || 0;
         if (latestTimestamp < d.lastUsed) {
           latestTimestamp = d.lastUsed;
           latestHash = h;
@@ -93,8 +95,10 @@ export default function DecksList(props: DeckListProps) {
         ...d,
         totalGames: deckStats.gameWins + deckStats.gameLosses,
         winrate:
-          (100 / (deckStats.gameWins + deckStats.gameLosses)) *
-          deckStats.gameWins,
+          deckStats.gameWins + deckStats.gameLosses > 0
+            ? (100 / (deckStats.gameWins + deckStats.gameLosses)) *
+              deckStats.gameWins
+            : 0,
         stats: deckStats,
         lastUsed: new Date(d.lastUsed).getTime(),
         colors: d.colors > 32 ? d.colors - 32 : d.colors,

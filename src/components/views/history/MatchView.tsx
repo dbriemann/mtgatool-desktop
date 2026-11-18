@@ -25,6 +25,7 @@ import { getCardImage } from "../../../utils/getCardArtCrop";
 import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPlayerNameWithoutSuffix from "../../../utils/getPlayerNameWithoutSuffix";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
+import { resultColor } from "../../../utils/matchResults";
 import CardsList from "../../../utils/mtga/cardsList";
 import database from "../../../utils/mtga/database";
 import Deck from "../../../utils/mtga/deck";
@@ -383,7 +384,7 @@ export default function MatchView(): JSX.Element {
             />
             <div
               className="match-top-result"
-              style={{ color: `var(--color-${pw > ow ? "g" : "r"})` }}
+              style={{ color: resultColor(pw, ow) }}
             >{`${pw}-${ow}`}</div>
             <ResultDetails match={matchData.internalMatch} />
           </Flex>

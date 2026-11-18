@@ -37,7 +37,7 @@ export interface SharedDeckPayload {
   /** Arena deck id, for the recent-matches list. Null for private owners. */
   deck_id: string | null;
   owner: SharedDeckOwner | null;
-  winrate: { wins: number; losses: number } | null;
+  winrate: { wins: number; losses: number; draws?: number } | null;
 }
 /* eslint-enable camelcase */
 
