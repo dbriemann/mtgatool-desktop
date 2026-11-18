@@ -93,8 +93,10 @@ export default function DecksList(props: DeckListProps) {
         ...d,
         totalGames: deckStats.gameWins + deckStats.gameLosses,
         winrate:
-          (100 / (deckStats.gameWins + deckStats.gameLosses)) *
-          deckStats.gameWins,
+          deckStats.gameWins + deckStats.gameLosses > 0
+            ? (100 / (deckStats.gameWins + deckStats.gameLosses)) *
+              deckStats.gameWins
+            : 0,
         stats: deckStats,
         lastUsed: new Date(d.lastUsed).getTime(),
         colors: d.colors > 32 ? d.colors - 32 : d.colors,

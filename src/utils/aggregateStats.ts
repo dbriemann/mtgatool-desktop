@@ -118,10 +118,11 @@ export default function aggregateStats(
   filtered.forEach((match) => {
     const playerSeat = match.internalMatch.player.seat;
     const hasWon = match.playerWins > match.playerLosses;
+    const hasLost = match.playerWins < match.playerLosses;
 
     if (hasWon) {
       stats.matchesWinrate.wins += 1;
-    } else {
+    } else if (hasLost) {
       stats.matchesWinrate.losses += 1;
     }
 
@@ -130,7 +131,7 @@ export default function aggregateStats(
       stats.rankWinrates[oppRank] = { wins: 0, losses: 0 };
     }
     if (hasWon) stats.rankWinrates[oppRank].wins += 1;
-    else stats.rankWinrates[oppRank].losses += 1;
+    else if (hasLost) stats.rankWinrates[oppRank].losses += 1;
     // stats.gamesWinrate.wins += match.playerWins;
     // stats.gamesWinrate.losses += match.playerLosses;
 
@@ -191,7 +192,7 @@ export default function aggregateStats(
     Object.keys(match.internalMatch.gameStats).forEach((gameNum) => {
       const game = match.internalMatch.gameStats[parseInt(gameNum)];
 
-      if (game) {
+      if (game && game.winner > 0) {
         // Game 1 vs post-sideboard, where sideboarding exists at all.
         if (match.internalMatch.bestOf > 1) {
           const sideBucket =
@@ -258,16 +259,14 @@ export default function aggregateStats(
         colors: dc,
         playerId: match.uuid,
         deckHash: deckHash,
-        matches: {
-          [match.matchId]: hasWon,
-        },
+        matches: hasWon || hasLost ? { [match.matchId]: hasWon } : {},
         lastUsed: match.timestamp,
         limited: isLimitedEventId(match.eventId),
         stats: {
           gameWins: match.playerWins,
           gameLosses: match.playerLosses,
           matchWins: hasWon ? 1 : 0,
-          matchLosses: hasWon ? 0 : 1,
+          matchLosses: hasLost ? 1 : 0,
         },
         totalGames: match.playerWins + match.playerLosses,
         cardWinrates: {},
@@ -293,7 +292,7 @@ export default function aggregateStats(
       deckToUpdate.stats.gameWins += match.playerWins;
       deckToUpdate.stats.gameLosses += match.playerLosses;
       deckToUpdate.stats.matchWins += hasWon ? 1 : 0;
-      deckToUpdate.stats.matchLosses += hasWon ? 0 : 1;
+      deckToUpdate.stats.matchLosses += hasLost ? 1 : 0;
       deckToUpdate.totalGames =
         deckToUpdate.stats.gameWins + deckToUpdate.stats.gameLosses;
       deckToUpdate.winrate =
@@ -310,7 +309,7 @@ export default function aggregateStats(
       if (game) {
         const gameCards: number[] = [];
         const wins = game.winner === playerSeat ? 1 : 0;
-        const losses = game.winner === playerSeat ? 0 : 1;
+        const losses = game.winner > 0 && game.winner !== playerSeat ? 1 : 0;
         // For each card cast
         game.cardsCast?.forEach((cardCast) => {
           const { player, turn } = cardCast;
@@ -404,6 +403,7 @@ export default function aggregateStats(
     }
   });
   for (let i = ordered.length - 1; i >= 0; i -= 1) {
+    if (ordered[i].playerWins === ordered[i].playerLosses) break;
     const won = ordered[i].playerWins > ordered[i].playerLosses;
     if (i === ordered.length - 1) {
       stats.currentStreak = { length: 1, wins: won };
