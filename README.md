@@ -44,6 +44,16 @@ cd mtgatool &&
 sudo ./install.sh
 ```
 
+### Arena log backups
+
+While the desktop tracker is open, it automatically copies the configured Arena
+log and `Player-prev.log` to `arena-logs` in its application data folder. Settings
+→ Logs → **Open backups folder** opens that folder. Copies are updated as Arena
+writes and kept across log rotations and tracker restarts, including while log
+parsing is paused. They stay local and are not automatically deleted; delete old
+backups from that folder when you no longer need them. Logs overwritten while the
+tracker is closed cannot be recovered unless they remain in `Player-prev.log`.
+
 ### Run from source
 
 **Make sure you are using node 15+ and npm 7+**

@@ -1,3 +1,4 @@
+import { startLogArchive } from "../background/arenaLogArchive";
 import globalStore from "../background/store";
 import start from "../background/worker";
 import { setActiveCaptures } from "../data/logCapture";
@@ -5,6 +6,7 @@ import bcConnect from "../utils/bcConnect";
 import defaultLogUri from "../utils/defaultLogUri";
 import electron from "../utils/electron/electronWrapper";
 import getLocalSetting from "../utils/getLocalSetting";
+import logArchivePath from "../utils/logArchivePath";
 import setLocalSetting from "../utils/setLocalSetting";
 import loadDraftRatings from "../utils/seventeenLands";
 import { ChannelMessage } from "./channelMessages";
@@ -12,6 +14,16 @@ import postChannelMessage from "./postChannelMessage";
 
 export default function backgroundChannelListeners() {
   const channel = bcConnect() as any;
+
+  const archiveDirectory = logArchivePath();
+  if (archiveDirectory) {
+    const stopArchiving = startLogArchive(
+      () => getLocalSetting("logPath"),
+      archiveDirectory,
+      (error) => console.error("[log archive] backup failed:", error)
+    );
+    window.addEventListener("beforeunload", stopArchiving, { once: true });
+  }
 
   let stopFn: undefined | (() => void);
 

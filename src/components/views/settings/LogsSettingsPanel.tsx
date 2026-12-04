@@ -3,9 +3,11 @@ import { useDispatch } from "react-redux";
 
 import postChannelMessage from "../../../broadcastChannel/postChannelMessage";
 import reduxAction from "../../../redux/reduxAction";
+import electron from "../../../utils/electron/electronWrapper";
 import isElectron from "../../../utils/electron/isElectron";
 import getLocalSetting from "../../../utils/getLocalSetting";
 import globalData from "../../../utils/globalData";
+import logArchivePath from "../../../utils/logArchivePath";
 import setLocalSetting from "../../../utils/setLocalSetting";
 import showOpenLogDialog from "../../../utils/showOpenLogDialog";
 import Button from "../../ui/Button";
@@ -47,6 +49,7 @@ export default function LogsSettingsPanel(): JSX.Element {
   const isReading = new Date().getTime() - lastLogUpdate < 1000;
 
   const logFileExists = isElectron() ? getLogExists(path) : false;
+  const archiveDirectory = logArchivePath();
 
   return (
     <>
@@ -109,6 +112,40 @@ export default function LogsSettingsPanel(): JSX.Element {
           />
         </div>
       </div>
+
+      {archiveDirectory && (
+        <div className="panel-card">
+          <div className="panel-card-head">
+            <div className="panel-card-title">Log backups</div>
+          </div>
+          <p>
+            Arena logs are copied automatically while the tracker is open,
+            including while reading is paused. Previous sessions are kept so
+            matches can be recovered later. Backups stay on this computer and
+            are kept until you delete them.
+          </p>
+          <div className="panel-row">
+            <div className="panel-row-label">Backup folder</div>
+            <div className="panel-row-value" title={archiveDirectory}>
+              {archiveDirectory}
+            </div>
+          </div>
+          <div className="panel-card-foot">
+            <Button
+              text="Open backups folder"
+              onClick={async () => {
+                // Also works before the first log exists.
+                // eslint-disable-next-line global-require
+                await require("fs").promises.mkdir(archiveDirectory, {
+                  recursive: true,
+                });
+                const error = await electron?.shell.openPath(archiveDirectory);
+                if (error) console.error("[log archive] open folder:", error);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <ReaderStatus />
       <ReaderActivity />
