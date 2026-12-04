@@ -265,9 +265,7 @@ export default function ExploreMostUsedCards({
                     )}
                     <span
                       className={getWinrateClass(c.deckWinrate / 100, true)}
-                      title={`decks running it: ${c.wins}-${
-                        c.games - c.wins
-                      } over ${c.games} games`}
+                      title={`decks running it: ${c.wins}-${c.losses} over ${c.games} games`}
                     >
                       {c.deckWinrate.toFixed(0)}% WR
                     </span>

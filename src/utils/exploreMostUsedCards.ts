@@ -27,6 +27,7 @@ export interface MostUsedCard {
   /** Games played by the decks running it, as a weight for the win rate. */
   games: number;
   wins: number;
+  losses: number;
   /** Win rate of the decks running it — not of the card. */
   deckWinrate: number;
 }
@@ -82,6 +83,7 @@ export default function aggregateMostUsedCards(
           avgPerDeck: copies,
           games: row.games || 0,
           wins: row.wins || 0,
+          losses: row.losses || 0,
           deckWinrate: 0,
         });
         return;
@@ -90,6 +92,7 @@ export default function aggregateMostUsedCards(
       acc.copies += copies;
       acc.games += row.games || 0;
       acc.wins += row.wins || 0;
+      acc.losses += row.losses || 0;
     });
   });
 
@@ -97,7 +100,7 @@ export default function aggregateMostUsedCards(
     .map((c) => ({
       ...c,
       avgPerDeck: c.decks ? c.copies / c.decks : 0,
-      deckWinrate: c.games ? (c.wins / c.games) * 100 : 0,
+      deckWinrate: c.wins + c.losses ? (c.wins / (c.wins + c.losses)) * 100 : 0,
     }))
     .sort((a, b) => b.decks - a.decks || b.avgPerDeck - a.avgPerDeck);
 }

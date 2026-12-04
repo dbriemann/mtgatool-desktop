@@ -1,10 +1,10 @@
 /* eslint-disable radix */
-
 import { MatchData } from "../components/views/history/convertDbMatchData";
 import { FACE_ROOM } from "../constants";
 import { CardWinrateData, StatsDeck } from "../types/dbTypes";
 import { Filters } from "../types/genericFilterTypes";
 import isLimitedEventId from "./isLimitedEventId";
+import { currentMatchStreak } from "./matchResults";
 import Colors from "./mtga/colors";
 import database from "./mtga/database";
 import doHistoryFilter from "./tables/doHistoryFilter";
@@ -267,6 +267,7 @@ export default function aggregateStats(
           gameLosses: match.playerLosses,
           matchWins: hasWon ? 1 : 0,
           matchLosses: hasLost ? 1 : 0,
+          matchDraws: !hasWon && !hasLost ? 1 : 0,
         },
         totalGames: match.playerWins + match.playerLosses,
         cardWinrates: {},
@@ -293,6 +294,8 @@ export default function aggregateStats(
       deckToUpdate.stats.gameLosses += match.playerLosses;
       deckToUpdate.stats.matchWins += hasWon ? 1 : 0;
       deckToUpdate.stats.matchLosses += hasLost ? 1 : 0;
+      deckToUpdate.stats.matchDraws =
+        (deckToUpdate.stats.matchDraws || 0) + (!hasWon && !hasLost ? 1 : 0);
       deckToUpdate.totalGames =
         deckToUpdate.stats.gameWins + deckToUpdate.stats.gameLosses;
       deckToUpdate.winrate =
@@ -402,16 +405,7 @@ export default function aggregateStats(
       run = 0;
     }
   });
-  for (let i = ordered.length - 1; i >= 0; i -= 1) {
-    if (ordered[i].playerWins === ordered[i].playerLosses) break;
-    const won = ordered[i].playerWins > ordered[i].playerLosses;
-    if (i === ordered.length - 1) {
-      stats.currentStreak = { length: 1, wins: won };
-    } else if (won === stats.currentStreak.wins) {
-      stats.currentStreak.length += 1;
-    } else break;
-  }
-  if (!ordered.length) stats.currentStreak = { length: 0, wins: false };
+  stats.currentStreak = currentMatchStreak(ordered);
 
   return stats;
 }

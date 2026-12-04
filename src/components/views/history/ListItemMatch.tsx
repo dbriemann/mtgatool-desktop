@@ -13,6 +13,7 @@ import { toMMSS } from "../../../utils/dateTo";
 import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPlayerNameWithoutSuffix from "../../../utils/getPlayerNameWithoutSuffix";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
+import { resultClass, resultColor } from "../../../utils/matchResults";
 import Colors from "../../../utils/mtga/colors";
 import timeAgo from "../../../utils/timeAgo";
 import {
@@ -92,10 +93,7 @@ export default function ListItemMatch({
       <div
         className="list-item-left-indicator"
         style={{
-          backgroundColor:
-            match.playerWins > match.playerLosses
-              ? `var(--color-g)`
-              : `var(--color-r)`,
+          backgroundColor: resultColor(match.playerWins, match.playerLosses),
         }}
       />
       <HoverTile grpId={deckTileId || fallbackTile || DEFAULT_TILE}>
@@ -209,9 +207,7 @@ export default function ListItemMatch({
       <ResultDetails match={internalMatch} />
 
       <Column className="list-match-result">
-        <div
-          className={match.playerWins > match.playerLosses ? "green" : "red"}
-        >
+        <div className={resultClass(match.playerWins, match.playerLosses)}>
           {match.playerWins}:{match.playerLosses}
         </div>
       </Column>

@@ -124,7 +124,7 @@ export default function SharedDeckView(): JSX.Element {
   const ownerName = owner?.username || "A Planeswalker";
   const wr = payload.winrate;
   const games = wr ? wr.wins + wr.losses : 0;
-  const showRecord = !!wr && games > 0;
+  const showRecord = !!wr && games + (wr.draws || 0) > 0;
 
   return (
     <div className="shared-deck-page">
@@ -184,9 +184,13 @@ export default function SharedDeckView(): JSX.Element {
             showRecord && wr ? (
               <div
                 className="shared-deck-record"
-                title={`${wr.wins} wins, ${wr.losses} losses`}
+                title={`${wr.wins} wins, ${wr.losses} losses, ${
+                  wr.draws || 0
+                } draws`}
               >
-                <span className="record">{`${wr.wins}-${wr.losses}`}</span>
+                <span className="record">{`${wr.wins}-${wr.losses}${
+                  wr.draws ? `-${wr.draws} (W-L-D)` : ""
+                }`}</span>
                 <span
                   className="percent"
                   style={{
@@ -196,7 +200,7 @@ export default function SharedDeckView(): JSX.Element {
                         : "var(--color-r)",
                   }}
                 >
-                  {`${((wr.wins / games) * 100).toFixed(0)}%`}
+                  {`${(games ? (wr.wins / games) * 100 : 0).toFixed(0)}%`}
                 </span>
                 <span className="record-label">win rate</span>
               </div>

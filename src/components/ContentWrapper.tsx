@@ -21,6 +21,7 @@ import getCssQuality from "../utils/getCssQuality";
 import getEventPrettyName from "../utils/getEventPrettyName";
 import getPlayerNameWithoutSuffix from "../utils/getPlayerNameWithoutSuffix";
 import getPopupClass from "../utils/getPopupClass";
+import { resultClass } from "../utils/matchResults";
 import Deck from "../utils/mtga/deck";
 import doHistoryFilter from "../utils/tables/doHistoryFilter";
 import timeAgo from "../utils/timeAgo";
@@ -316,11 +317,10 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
                     ) || "Unknown"}
                     {` `}
                     <span
-                      className={
-                        matchToDelete.playerWins > matchToDelete.playerLosses
-                          ? "green"
-                          : "red"
-                      }
+                      className={resultClass(
+                        matchToDelete.playerWins,
+                        matchToDelete.playerLosses
+                      )}
                     >
                       {matchToDelete.playerWins}:{matchToDelete.playerLosses}
                     </span>

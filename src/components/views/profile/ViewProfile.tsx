@@ -56,6 +56,7 @@ function RankBlock({
   const cls = !rank?.class || isPlaceholder ? "Unranked" : rank.class;
   const wins = record?.wins ?? 0;
   const losses = record?.losses ?? 0;
+  const draws = record?.draws ?? 0;
   const games = wins + losses;
 
   let label = cls === "Unranked" ? "Unranked" : `${cls} ${rank?.level ?? ""}`;
@@ -78,16 +79,17 @@ function RankBlock({
         format={format}
       />
       <div className="profile-rank-label">{label}</div>
-      {games > 0 ? (
+      {games + draws > 0 ? (
         <div className="profile-rank-record">
           {wins}-{losses}
+          {draws ? `-${draws} (W-L-D)` : ""}
           <span
             style={{
               color: wins / games >= 0.5 ? "var(--color-g)" : "var(--color-r)",
               marginLeft: "6px",
             }}
           >
-            {((wins / games) * 100).toFixed(0)}%
+            {(games ? (wins / games) * 100 : 0).toFixed(0)}%
           </span>
         </div>
       ) : (

@@ -8,6 +8,7 @@ import { toMMSS } from "../../../utils/dateTo";
 import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPlayerNameWithoutSuffix from "../../../utils/getPlayerNameWithoutSuffix";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
+import { resultClass, resultColor } from "../../../utils/matchResults";
 import Colors from "../../../utils/mtga/colors";
 import timeAgo from "../../../utils/timeAgo";
 import {
@@ -36,7 +37,6 @@ export default function ProfileListItemMatch({
   openMatchCallback,
 }: ProfileListItemMatchProps): JSX.Element {
   const isLimited = isLimitedEventId(row.event_id || "");
-  const won = row.player_wins > row.player_losses;
 
   // Draft decks carry the stock tile; borrow the deck's first mythic — or
   // failing that, first rare — for art, exactly like the History tab.
@@ -58,7 +58,7 @@ export default function ProfileListItemMatch({
       <div
         className="list-item-left-indicator"
         style={{
-          backgroundColor: won ? `var(--color-g)` : `var(--color-r)`,
+          backgroundColor: resultColor(row.player_wins, row.player_losses),
         }}
       />
       <HoverTile grpId={deckTileId || fallbackTile || DEFAULT_TILE}>
@@ -144,7 +144,7 @@ export default function ProfileListItemMatch({
       </Column>
 
       <Column className="list-match-result">
-        <div className={won ? "green" : "red"}>
+        <div className={resultClass(row.player_wins, row.player_losses)}>
           {row.player_wins}:{row.player_losses}
         </div>
       </Column>

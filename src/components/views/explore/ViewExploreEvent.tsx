@@ -91,7 +91,7 @@ export default function ViewExploreEvent(): JSX.Element {
           games,
           wins,
           losses,
-          winrate: games ? (wins / games) * 100 : 0,
+          winrate: wins + losses ? (wins / (wins + losses)) * 100 : 0,
           pilots: Math.max(...members.map((m) => m.pilots)),
           versions: members.length,
           last_played: members

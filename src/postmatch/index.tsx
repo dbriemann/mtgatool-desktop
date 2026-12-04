@@ -9,6 +9,7 @@ import { useCardArtCrop } from "../hooks/useCardImage";
 import { CardCast, InternalMatch, MatchPlayerStats } from "../types";
 import remote from "../utils/electron/remoteWrapper";
 import getLocalSetting from "../utils/getLocalSetting";
+import { resultColor } from "../utils/matchResults";
 import LifeBar from "./LifeBar";
 import StatBar from "./StatBar";
 import Timeline from "./Timeline";
@@ -175,8 +176,6 @@ export default function PostMatch(): JSX.Element {
     );
   }
 
-  const won = (match.player?.wins || 0) > (match.opponent?.wins || 0);
-
   return (
     <div className={rootClass}>
       {topBar}
@@ -213,7 +212,15 @@ export default function PostMatch(): JSX.Element {
           </div>
 
           <div className="postmatch-center">
-            <div className={`postmatch-result ${won ? "won" : "lost"}`}>
+            <div
+              className="postmatch-result"
+              style={{
+                color: resultColor(
+                  match.player?.wins || 0,
+                  match.opponent?.wins || 0
+                ),
+              }}
+            >
               {match.player?.wins}:{match.opponent?.wins}
             </div>
             <div className="postmatch-dim">Duration</div>

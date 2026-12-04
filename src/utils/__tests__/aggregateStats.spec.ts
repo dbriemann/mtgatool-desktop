@@ -44,7 +44,8 @@ function matchWithCasts(ids: number[], winner = 1): MatchData {
 it.each([92197, 92198, 92196])(
   "counts Room cast %i under the full card alongside its opening hand",
   (id) => {
-    const { cardWinrates } = aggregateStats([matchWithCasts([id])]).deckIndex.deck;
+    const { cardWinrates } = aggregateStats([matchWithCasts([id])]).deckIndex
+      .deck;
     expect(Object.keys(cardWinrates)).toEqual(["92196"]);
     expect(cardWinrates[92196]).toMatchObject({
       wins: 1,
@@ -88,6 +89,7 @@ it("keeps a 0:0 draw out of win/loss statistics", () => {
     gameLosses: 0,
     matchWins: 0,
     matchLosses: 0,
+    matchDraws: 1,
   });
   expect(stats.deckIndex.deck.winrate).toBe(0);
   expect(stats.deckIndex.deck.matches).toEqual({});
@@ -123,6 +125,7 @@ it.each([true, false])(
       gameLosses: 1,
       matchWins: 1,
       matchLosses: 1,
+      matchDraws: 1,
     });
     expect(stats.deckIndex.deck.winrate).toBe(50);
     expect(stats.matchesWinrate).toEqual({ wins: 1, losses: 1 });
@@ -140,6 +143,7 @@ it("does not count a tied best-of-three match as a loss", () => {
     gameLosses: 1,
     matchWins: 0,
     matchLosses: 0,
+    matchDraws: 1,
   });
   expect(stats.matchesWinrate).toEqual({ wins: 0, losses: 0 });
 });

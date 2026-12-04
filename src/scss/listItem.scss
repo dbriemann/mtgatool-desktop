@@ -395,3 +395,15 @@
   }
 }
 
+
+.draw-result {
+  color: var(--color-text-dark);
+}
+
+.result-details .drawn-game {
+  color: var(--color-text-dark);
+  width: 16px;
+  height: 16px;
+  margin: 2px 4px auto 4px;
+  text-align: center;
+}

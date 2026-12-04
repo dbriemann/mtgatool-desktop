@@ -11,7 +11,8 @@ export interface MatchData {
   playerDeckName: string;
   timestamp: number;
   duration: number;
-  win: boolean;
+  /** null means a drawn match, distinct from a loss. */
+  win: boolean | null;
   eventId: string;
   oppDeckColors: number;
   playerDeckColors: number;
@@ -29,7 +30,10 @@ export function convertDbMatchToData(match: DbMatch): MatchData {
     playerDeckName: internalMatch.player.name,
     timestamp: match.timestamp,
     duration: match.duration,
-    win: match.playerWins > match.playerLosses,
+    win:
+      match.playerWins === match.playerLosses
+        ? null
+        : match.playerWins > match.playerLosses,
     eventId: match.eventId,
     playerDeckColors: match.playerDeckColors,
     oppDeckColors: match.oppDeckColors,

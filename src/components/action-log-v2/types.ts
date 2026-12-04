@@ -6,6 +6,7 @@ export type ActionLogLineType =
   | "CONCEDED"
   | "TIMED_OUT"
   | "WIN"
+  | "GAME_DRAW"
   | "TURN_INFO"
   | "DRAW"
   | "CAST"
@@ -44,6 +45,10 @@ export interface ActionLogLineConceded extends ActionLogLineBase {
 
 export interface ActionLogLineTimedOut extends ActionLogLineBase {
   type: "TIMED_OUT";
+}
+
+export interface ActionLogLineGameDraw extends ActionLogLineBase {
+  type: "GAME_DRAW";
 }
 
 export interface ActionLogLineWin extends ActionLogLineBase {
@@ -166,6 +171,7 @@ export type ActionLogLine =
   | ActionLogLineConceded
   | ActionLogLineTimedOut
   | ActionLogLineWin
+  | ActionLogLineGameDraw
   | ActionLogLineTurnInfo
   | ActionLogLineDraw
   | ActionLogLineCast

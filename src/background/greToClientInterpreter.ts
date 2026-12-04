@@ -1,3 +1,4 @@
+import { gameResultWinner } from "../utils/matchResults";
 /* eslint-disable camelcase */
 /* eslint-disable radix */
 /* eslint-disable no-console */
@@ -1584,17 +1585,17 @@ const GREMessageType_SearchReq = (msg: GREToClientMessage): void => {
 const GREMessageType_IntermissionReq = (msg: GREToClientMessage): void => {
   if (msg.intermissionReq?.result) {
     const result = msg.intermissionReq?.result;
-    setGameWinner(result.winningTeamId || 0);
-    const winner = result.winningTeamId || 0;
-    const loser = result.winningTeamId == 2 ? 1 : 2;
+    const winner = gameResultWinner(result);
+    setGameWinner(winner);
+    const loser = winner == 2 ? 1 : 2;
 
-    if (result.reason == "ResultReason_Concede") {
+    if (winner && result.reason == "ResultReason_Concede") {
       actionLog({
         seat: loser,
         timestamp: globalStore.currentMatch.logTime.getTime(),
         type: "CONCEDED",
       });
-    } else if (result.reason == "ResultReason_Timeout") {
+    } else if (winner && result.reason == "ResultReason_Timeout") {
       actionLog({
         seat: loser,
         timestamp: globalStore.currentMatch.logTime.getTime(),
@@ -1604,7 +1605,7 @@ const GREMessageType_IntermissionReq = (msg: GREToClientMessage): void => {
     actionLog({
       seat: winner,
       timestamp: globalStore.currentMatch.logTime.getTime(),
-      type: "WIN",
+      type: winner ? "WIN" : "GAME_DRAW",
     });
   }
   getMatchGameStats();

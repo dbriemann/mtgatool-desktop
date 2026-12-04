@@ -123,9 +123,13 @@ export default function DecksArtViewRow(
           <ManaCost colors={deckColors.get()} />
         </div>
         <div className="decks-table-deck-item" title={winrateTooltip}>
-          {totalMatches > 0 ? (
+          {totalMatches + (deck.stats.matchDraws || 0) > 0 ? (
             <>
-              {deck.stats.matchWins}:{deck.stats.matchLosses} (
+              {deck.stats.matchWins}:{deck.stats.matchLosses}
+              {deck.stats.matchDraws
+                ? `:${deck.stats.matchDraws} (W:L:D)`
+                : ""}{" "}
+              (
               <span className={getWinrateClass(totalWinrate, true)}>
                 {formatPercent(totalWinrate)}
               </span>{" "}

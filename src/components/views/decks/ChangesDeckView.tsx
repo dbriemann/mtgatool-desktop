@@ -184,7 +184,8 @@ export default function ChangesDeckView(
                   Winrate
                 </div>
                 <div>
-                  {d.stats.matchWins}:{d.stats.matchLosses} (
+                  {d.stats.matchWins}:{d.stats.matchLosses}
+                  {d.stats.matchDraws ? `:${d.stats.matchDraws} (W:L:D)` : ""} (
                   <span className={getWinrateClass(winrate, true)}>
                     {formatPercent(winrate)}
                   </span>{" "}
