@@ -4,7 +4,6 @@ import Deck from "../utils/mtga/deck";
 import Chances from "./chances";
 import { CardCast, MatchGameStats, PriorityTimers } from "./currentMatch";
 import { InternalDeck } from "./deck";
-import { Result } from "./greInterpreter";
 import {
   AnnotationInfo,
   GameInfo,
@@ -12,6 +11,7 @@ import {
   GREToClientMessage,
   Phase,
   PlayerInfo,
+  ResultSpec,
   TurnInfo,
   ZoneInfo,
 } from "./greTypes";
@@ -218,7 +218,7 @@ interface MatchGameRoomStateTypeMatchCompleted extends GameRoomInfo {
   finalMatchResult: {
     matchId: string;
     matchCompletedReason: string;
-    resultList: Result[];
+    resultList: ResultSpec[];
   };
 }
 

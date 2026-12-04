@@ -21,6 +21,7 @@ import {
   resetCurrentMatch,
   setCurrentMatchMany,
   setEventId,
+  setGameInfo,
   setOpponent,
   setPlayer,
 } from "../store/currentMatchStore";
@@ -309,11 +310,9 @@ export default async function onLabelMatchGameRoomStateChangedEvent(
       value: toAdd,
     });
 
-    gameRoom.finalMatchResult.resultList.forEach((res) => {
-      if (res.scope == "MatchScope_Match") {
-        // globals.duringMatch = false;
-      }
-    });
+    // MatchCompleted can arrive before the last GRE GameOver update. Use
+    // Arena's final summary so saving here cannot freeze an earlier score.
+    setGameInfo({ results: gameRoom.finalMatchResult.resultList });
 
     saveMatch(`${gameRoom.finalMatchResult.matchId}`);
   }
