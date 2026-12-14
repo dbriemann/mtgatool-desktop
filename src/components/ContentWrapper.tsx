@@ -8,7 +8,8 @@ import { getMatchesData } from "../data/store";
 import useDatePicker from "../hooks/useDatePicker";
 import reduxAction from "../redux/reduxAction";
 import {
-  DateOption,
+  selectDeckMatchFilters,
+  selectStartDate,
   setDate,
   setDateOption,
 } from "../redux/slices/FilterSlice";
@@ -69,9 +70,8 @@ export interface ContentWrapperProps {
 const ContentWrapper = (mainProps: ContentWrapperProps) => {
   const { forceOs } = mainProps;
 
-  const matchFilters = useSelector(
-    (state: AppState) => state.filter.matchDataFilters
-  );
+  const matchFilters = useSelector(selectDeckMatchFilters);
+  const startDate = useSelector(selectStartDate);
 
   const dispatch = useDispatch();
   const params = useParams<{ page: string }>();
@@ -97,7 +97,8 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
     };
   }, []);
 
-  const os = forceOs || (isElectron() ? process.platform : "");
+  const desktop = isElectron();
+  const os = forceOs || (desktop ? process.platform : "");
 
   const currentUUID = useSelector(
     (state: AppState) => state.mainData.currentUUID
@@ -231,12 +232,12 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
 
   const datePickerCallbackRef = useRef((_d: Date) => {
     dispatch(setDate(_d));
-    dispatch(setDateOption("Custom" as DateOption));
+    dispatch(setDateOption("Custom"));
   });
 
   // noinspection JSUnusedLocalSymbols
   const [_, datePickerDoShow, datePickerElement] = useDatePicker(
-    new Date(0),
+    startDate,
     undefined,
     datePickerCallbackRef.current || vodiFn
   );
@@ -348,7 +349,11 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
       />
 
       <div className="wrapper">
-        <div className="wrapper-inner">
+        <div
+          className={
+            desktop ? "wrapper-inner wrapper-inner-desktop" : "wrapper-inner"
+          }
+        >
           <div className="overflow-ux">
             {getCssQuality() === "high" ? (
               transitions.map(({ item, props }) => {

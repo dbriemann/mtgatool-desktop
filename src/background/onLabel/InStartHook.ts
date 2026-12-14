@@ -1,5 +1,6 @@
 import postChannelMessage from "../../broadcastChannel/postChannelMessage";
 import LogEntry from "../../types/logDecoder";
+import { isLiveLog } from "../logReadState";
 
 export interface DeckSummary {
   DeckId: string;
@@ -124,6 +125,7 @@ export default function InStartHook(entry: Entry): void {
 
   postChannelMessage({
     type: "PLAYER_INVENTORY",
+    refreshCollection: isLiveLog(),
     value: { ...inventoryInfo },
   });
 }

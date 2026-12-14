@@ -13,10 +13,10 @@ import { ReactComponent as WinMinimize } from "../assets/images/svg/win-minimize
 import { ReactComponent as WinRestore } from "../assets/images/svg/win-restore.svg";
 import { overlayTitleToId } from "../common/maps";
 import { COLORS_ALL } from "../constants";
-import store, { AppState } from "../redux/stores/rendererStore";
+import { AppState } from "../redux/stores/rendererStore";
 import { ALL_OVERLAYS, WINDOW_MAIN } from "../types/app";
+import closeWindow from "../utils/electron/closeWindow";
 import getWindowTitle from "../utils/electron/getWindowTitle";
-import hideWindow from "../utils/electron/hideWindow";
 import isFocused from "../utils/electron/isFocused";
 import isMaximized from "../utils/electron/isMaximized";
 import minimizeWindow from "../utils/electron/minimizeWindow";
@@ -29,14 +29,6 @@ function clickMinimize(): void {
 
 function clickMaximize(): void {
   setMaximize();
-}
-
-function clickClose(): void {
-  if (store.getState().settings.closeToTray) {
-    hideWindow();
-  } else {
-    // ipcSend("quit", 1);
-  }
 }
 
 function clickCloseOverlay(): void {
@@ -148,7 +140,7 @@ export default function TopBar(props: TopBarProps): JSX.Element {
 
   const close = (
     <div
-      onClick={closeCallback || (isOverlay ? clickCloseOverlay : clickClose)}
+      onClick={closeCallback || (isOverlay ? clickCloseOverlay : closeWindow)}
       key="top-close"
       className={`close ${topButtonClass}`}
     >

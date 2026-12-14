@@ -1,6 +1,7 @@
 import postChannelMessage from "../broadcastChannel/postChannelMessage";
 import { claimCapturesFor, isEntryWanted } from "../data/logCapture";
 import LogEntry from "../types/logDecoder";
+import { isLiveLog } from "./logReadState";
 import * as Labels from "./onLabel";
 
 // eslint-disable-next-line complexity
@@ -54,10 +55,11 @@ export default function logEntrySwitch(entry: LogEntry): void {
     // (collection/inventory/rank/deck lists) are now read from memory instead.
     case "Graph_GetGraphState":
     case "GraphGetGraphState":
-      // We just logged in, try grabbing UUID and DisplayName
-      postChannelMessage({
-        type: "DAEMON_GET_PLAYER_ID",
-      });
+      // A graph request and response refer to the same login. During
+      // backfill, neither describes the account in Arena's current memory.
+      if (isLiveLog() && entry.arrow === "<==") {
+        postChannelMessage({ type: "DAEMON_GET_PLAYER_ID" });
+      }
       break;
 
     case "GreToClientEvent":

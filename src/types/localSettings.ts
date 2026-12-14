@@ -28,6 +28,7 @@ export const settingKeys = [
   "postMatchOverview",
   "collectionSetBands",
   "formatsSnapshotHash",
+  "timelineRange",
 ] as const;
 
 export type SettingKey = typeof settingKeys[number];
@@ -47,7 +48,7 @@ export const defaultSettings: Record<SettingKey, string> = {
   clientId: sha1(`${textRandom(100)}-${new Date().getTime()}`),
   showHiddenDecks: "false",
   filterDate: "0",
-  filterDateOption: "All Time",
+  filterDateOption: "All time",
   filterEventOptions: "",
   // Forward-only log reading by default; "true" opts into replaying the full
   // Player.log history on startup.
@@ -75,4 +76,5 @@ export const defaultSettings: Record<SettingKey, string> = {
   // Darkening overlay drawn on top of the app background image, same
   // treatment as the website.
   backgroundShade: "true",
+  timelineRange: "{}",
 };

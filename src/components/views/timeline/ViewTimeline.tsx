@@ -1,17 +1,32 @@
-import { useMemo, useState } from "react";
+import { PointerEvent, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 
 import { useCardArtCrop } from "../../../hooks/useCardImage";
 import { AppState } from "../../../redux/stores/rendererStore";
+import {
+  ALL_TIME,
+  CURRENT_SEASON,
+  DATE_RANGES,
+  DateRange,
+  getActiveSeason,
+  getDateBounds,
+  SEASON_UNAVAILABLE,
+} from "../../../utils/dateRanges";
+import getEventExplorerSection from "../../../utils/getEventExplorerSection";
+import getLocalSetting from "../../../utils/getLocalSetting";
 import isLimitedEventId from "../../../utils/isLimitedEventId";
 import {
   cumulativeWinrates,
   currentMatchStreak,
   matchRecord,
 } from "../../../utils/matchResults";
+import setLocalSetting from "../../../utils/setLocalSetting";
+import DateRangeSelect from "../../ui/DateRangeSelect";
 import FormatToggle, { MatchFormat } from "../../ui/FormatToggle";
 import Section from "../../ui/Section";
+import SegmentedToggle from "../../ui/SegmentedToggle";
 import { MatchData } from "../history/convertDbMatchData";
+import assignDeckHues from "./assignDeckHues";
 
 // Rank class -> ordinal (matches the reader's rankClass ordering).
 const RANK_ORDER: Record<string, number> = {
@@ -36,19 +51,6 @@ const RANK_META: Record<number, { name: string; color: string }> = {
   6: { name: "Mythic", color: "#ff5a1f" },
 };
 
-// A distinct, bright colour per deck, derived deterministically from the deck
-// name — so it's stable across renders and never runs out the way a fixed
-// palette would. Fixed saturation/lightness keeps every deck readable.
-function deckColorFor(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    // eslint-disable-next-line no-bitwise
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
-  }
-  const hue = ((hash % 360) + 360) % 360;
-  return `hsl(${hue}deg, 72%, 64%)`;
-}
-
 // The player's rank class for a match, or null if unranked/unknown.
 function matchClass(player: any): number | null {
   const cls =
@@ -70,8 +72,55 @@ function rankScore(player: any): number | null {
   return cls * 24 + (4 - tier) * 6 + step;
 }
 
+interface Bounds {
+  start: number;
+  end: number;
+}
+
+type ConstructedQueue = "All" | "Ranked" | "Play";
+const CONSTRUCTED_QUEUES: [ConstructedQueue, string][] = [
+  ["All", "All queues"],
+  ["Ranked", "Ranked"],
+  ["Play", "Play"],
+];
+
+interface TimelineRange {
+  dateRange: DateRange;
+  zoom: Bounds | null;
+  queue: ConstructedQueue;
+}
+
+function readTimelineRange(): TimelineRange {
+  try {
+    const saved: {
+      dateRange?: DateRange | "Last day";
+      zoom?: Bounds | null;
+      queue?: string;
+    } = JSON.parse(getLocalSetting("timelineRange"));
+    const preset =
+      saved.dateRange === "Last day" ? "Last 24h" : saved.dateRange;
+    const dateRange =
+      preset && DATE_RANGES.includes(preset) ? preset : ALL_TIME;
+    const { zoom } = saved;
+    const queue = CONSTRUCTED_QUEUES.find(([value]) => value === saved.queue);
+    return {
+      dateRange,
+      queue: queue?.[0] ?? "All",
+      zoom:
+        zoom &&
+        Number.isFinite(zoom.start) &&
+        Number.isFinite(zoom.end) &&
+        zoom.start <= zoom.end
+          ? zoom
+          : null,
+    };
+  } catch {
+    return { dateRange: ALL_TIME, zoom: null, queue: "All" };
+  }
+}
+
 interface Pt {
-  x: number;
+  timestamp: number;
   y: number;
 }
 
@@ -117,6 +166,7 @@ function LineChart({
   dividers = [],
   activeDeck,
   onBandHover,
+  onZoom,
 }: {
   points: Pt[];
   color: string;
@@ -129,6 +179,7 @@ function LineChart({
   dividers?: Divider[];
   activeDeck?: string | null;
   onBandHover?: (name: string | null) => void;
+  onZoom: (bounds: Bounds) => void;
 }): JSX.Element {
   const n = points.length;
   const span = max - min || 1;
@@ -142,6 +193,30 @@ function LineChart({
   const area = n > 1 ? `${path} L 100 100 L 0 100 Z` : "";
 
   const LABEL_W = 60;
+  const [drag, setDrag] = useState<Bounds | null>(null);
+
+  function position(event: PointerEvent<HTMLDivElement>): number {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (event.clientX - left) / width));
+  }
+
+  function startDrag(event: PointerEvent<HTMLDivElement>): void {
+    if (event.button !== 0 || !event.isPrimary || n < 2) return;
+    const start = position(event);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDrag({ start, end: start });
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>): void {
+    if (!drag || !event.isPrimary) return;
+    setDrag(null);
+    const end = position(event);
+    const { width } = event.currentTarget.getBoundingClientRect();
+    if (Math.abs(end - drag.start) * width < 5) return;
+    const first = Math.round(Math.min(drag.start, end) * (n - 1));
+    const last = Math.round(Math.max(drag.start, end) * (n - 1));
+    onZoom({ start: points[first].timestamp, end: points[last].timestamp });
+  }
 
   return (
     <div
@@ -184,6 +259,14 @@ function LineChart({
       ))}
 
       <div
+        onPointerDown={startDrag}
+        onPointerMove={(event) => {
+          if (drag && event.isPrimary) {
+            setDrag({ start: drag.start, end: position(event) });
+          }
+        }}
+        onPointerUp={endDrag}
+        onLostPointerCapture={() => setDrag(null)}
         style={{
           position: "absolute",
           left: `${LABEL_W}px`,
@@ -191,6 +274,8 @@ function LineChart({
           top: 0,
           bottom: 0,
           overflow: "hidden",
+          cursor: n > 1 ? "crosshair" : undefined,
+          userSelect: "none",
         }}
       >
         {bands.map((b) => {
@@ -210,7 +295,6 @@ function LineChart({
                 background: b.color,
                 opacity: active ? 0.42 : 0.16,
                 transition: "opacity 0.12s ease-in-out",
-                cursor: "pointer",
               }}
             />
           );
@@ -295,6 +379,20 @@ function LineChart({
             {m.node}
           </div>
         ))}
+        {drag && (
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              bottom: 0,
+              left: `${Math.min(drag.start, drag.end) * 100}%`,
+              width: `${Math.abs(drag.end - drag.start) * 100}%`,
+              background: "var(--color-text-link)",
+              opacity: 0.3,
+              pointerEvents: "none",
+            }}
+          />
+        )}
       </div>
     </div>
   );
@@ -361,20 +459,24 @@ interface DeckStat {
   maxCls: number | null;
 }
 
+function deckWinRate({ wins, losses }: DeckStat): number {
+  const decided = wins + losses;
+  return decided ? (wins / decided) * 100 : 0;
+}
+
 // Right-column detail panel for the hovered (or top) deck.
 function DeckPanel({ deck }: { deck?: DeckStat }): JSX.Element {
   const deckTileArt = useCardArtCrop(deck?.tileId);
   if (!deck) {
     return (
       <div style={{ padding: "16px", color: "var(--color-text-dark)" }}>
-        Hover a deck band or legend entry to see its stats.
+        No decided matches in this selection.
       </div>
     );
   }
 
   const { losses } = deck;
-  const decided = deck.wins + losses;
-  const wr = decided ? (deck.wins / decided) * 100 : 0;
+  const wr = deckWinRate(deck);
   const dateRange =
     deck.firstTs && deck.lastTs
       ? `${new Date(deck.firstTs).toLocaleDateString()} – ${new Date(
@@ -447,7 +549,20 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
   const { matchesData } = props;
   const [hoveredDeck, setHoveredDeck] = useState<string | null>(null);
   const [format, setFormat] = useState<MatchFormat>("constructed");
+  const [{ dateRange, zoom, queue }, setRange] = useState(readTimelineRange);
+  const showRankProgression = format === "limited" || queue !== "Play";
   const seasons = useSelector((state: AppState) => state.mainData.seasons);
+  const activeSeason = getActiveSeason(seasons);
+
+  function updateRange(next: TimelineRange): void {
+    setRange(next);
+    setLocalSetting("timelineRange", JSON.stringify(next));
+    setHoveredDeck(null);
+  }
+
+  function applyZoom(next: Bounds): void {
+    updateRange({ dateRange, zoom: next, queue });
+  }
 
   const switchFormat = (next: MatchFormat): void => {
     setFormat(next);
@@ -456,16 +571,42 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
   };
 
   const data = useMemo(() => {
+    const bounds = getDateBounds(dateRange, activeSeason);
+    const start = Math.max(bounds.start, zoom?.start ?? -Infinity);
+    const end = zoom?.end ?? Infinity;
     const matches = (matchesData || [])
-      .filter((m) => (format === "limited") === isLimitedEventId(m.eventId))
+      .filter(
+        (m) =>
+          m.timestamp >= start &&
+          m.timestamp <= end &&
+          m.timestamp < bounds.end &&
+          (format === "limited") === isLimitedEventId(m.eventId) &&
+          (format === "limited" ||
+            queue === "All" ||
+            getEventExplorerSection(m.eventId) === queue)
+      )
       .sort((a, b) => a.timestamp - b.timestamp);
 
     const { total, wins, losses, draws, winrate } = matchRecord(matches);
-    const winrateSeries: Pt[] = cumulativeWinrates(matches);
+    const winrateSeries = cumulativeWinrates(matches).map(({ x, y }) => ({
+      timestamp: matches[x].timestamp,
+      y,
+    }));
 
     // The played deck's name (playerDeckName is actually the player's name).
     const deckNameOf = (m: MatchData): string =>
       m.internalMatch?.playerDeck?.name || "Unknown deck";
+
+    const matchDeckNames = matches.map(deckNameOf);
+    // Matches without rank data are omitted from the rank chart, which can
+    // make decks adjacent there that are separated on the win-rate chart.
+    const rankedMatches = matches.filter(
+      (match) => matchClass(match.internalMatch?.player) !== null
+    );
+    const deckHues = assignDeckHues(
+      matchDeckNames,
+      rankedMatches.map(deckNameOf)
+    );
 
     // Per-deck stats for the legend + right-side panel.
     const deckMap = new Map<string, DeckStat>();
@@ -479,7 +620,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
           wins: 0,
           losses: 0,
           draws: 0,
-          color: deckColorFor(name),
+          color: `hsl(${deckHues.get(name)}deg, 72%, 64%)`,
           tileId: m.internalMatch?.playerDeck?.deckTileId || 0,
           firstTs: m.timestamp,
           lastTs: m.timestamp,
@@ -501,6 +642,11 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       }
     });
     const decks = [...deckMap.values()].sort((a, b) => b.games - a.games);
+    // Keep the most-played deck first when win rates are tied.
+    const topDeck = decks.reduce<DeckStat | undefined>((best, deck) => {
+      if (deck.wins + deck.losses === 0) return best;
+      return !best || deckWinRate(deck) > deckWinRate(best) ? deck : best;
+    }, undefined);
 
     // Contiguous runs of the same deck -> highlight bands, in the coordinate
     // space of whichever series they annotate.
@@ -524,7 +670,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       return out;
     };
 
-    const deckBands = bandsFor(matches.map(deckNameOf));
+    const deckBands = bandsFor(matchDeckNames);
 
     const seasonList = Object.values(seasons)
       .filter((s) => s.start > 0)
@@ -537,7 +683,6 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
     const buildRankChart = (ms: MatchData[]) => {
       const series: Pt[] = [];
       const deckNames: string[] = [];
-      const timestamps: number[] = [];
       const ups: Marker[] = [];
       let prevCls: number | null = null;
       let prevTierIdx: number | null = null;
@@ -555,9 +700,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
         const tierIdx = cls >= 6 ? 99 : 4 - (tier ?? 4);
 
         const idx = series.length;
-        series.push({ x: idx, y: s });
+        series.push({ timestamp: m.timestamp, y: s });
         deckNames.push(deckNameOf(m));
-        timestamps.push(m.timestamp);
 
         // Badge every advance: a new class (Bronze -> Silver) or a new tier
         // within the class (Bronze 2 -> Bronze 1). Rank is captured at match
@@ -587,7 +731,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       const dividers: Divider[] = seasonList
         .map((season) => ({
           season,
-          idx: timestamps.findIndex((t) => t >= season.start),
+          idx: series.findIndex((p) => p.timestamp >= season.start),
         }))
         .filter(({ idx }) => idx > 0)
         .map(({ season, idx }) => ({
@@ -601,7 +745,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       return { series, ups, bands: bandsFor(deckNames), dividers };
     };
 
-    const rank = buildRankChart(matches);
+    const rank = buildRankChart(rankedMatches);
 
     // Current streak (from most recent).
     const { length: streak, wins: streakWin } = currentMatchStreak(matches);
@@ -638,24 +782,15 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
       seasonDividers,
       decks,
       deckMap,
+      topDeck,
       streak,
       streakWin,
     };
-  }, [matchesData, seasons, format]);
-
-  if ((matchesData || []).length === 0) {
-    return (
-      <Section style={{ margin: "24px 16px", justifyContent: "center" }}>
-        <div style={{ padding: "48px", color: "var(--color-text-dark)" }}>
-          No matches yet — play some games and your timeline will appear here.
-        </div>
-      </Section>
-    );
-  }
+  }, [matchesData, seasons, format, dateRange, activeSeason, zoom, queue]);
 
   const rankMax = 6 * 24;
   const panelDeck =
-    (hoveredDeck && data.deckMap.get(hoveredDeck)) || data.decks[0];
+    (hoveredDeck && data.deckMap.get(hoveredDeck)) || data.topDeck;
 
   return (
     <div style={{ padding: "0 16px" }}>
@@ -669,7 +804,57 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
           gap: "16px",
         }}
       >
-        <FormatToggle format={format} onChange={switchFormat} />
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "12px",
+          }}
+        >
+          <FormatToggle
+            format={format}
+            onChange={switchFormat}
+            style={{ margin: 0 }}
+          />
+          {format === "constructed" && (
+            <SegmentedToggle
+              options={CONSTRUCTED_QUEUES}
+              value={queue}
+              style={{ margin: 0, maxWidth: "100%" }}
+              onChange={(next) => updateRange({ dateRange, zoom, queue: next })}
+            />
+          )}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+          }}
+        >
+          <DateRangeSelect<DateRange>
+            options={DATE_RANGES}
+            current={dateRange}
+            onShowAll={() =>
+              updateRange({
+                dateRange: ALL_TIME,
+                zoom: null,
+                queue: format === "constructed" ? "All" : queue,
+              })
+            }
+            onChange={(next) =>
+              updateRange({ dateRange: next, zoom: null, queue })
+            }
+          />
+          {zoom && (
+            <span>
+              Zoomed to {new Date(zoom.start).toLocaleString()} –{" "}
+              {new Date(zoom.end).toLocaleString()}
+            </span>
+          )}
+        </div>
         {data.total > 0 ? (
           <div
             style={{
@@ -710,9 +895,11 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
               color: "var(--color-text-dark)",
             }}
           >
-            {`No ${
-              format === "limited" ? "Limited" : "Constructed"
-            } matches yet.`}
+            {dateRange === CURRENT_SEASON && !activeSeason
+              ? SEASON_UNAVAILABLE
+              : `No ${
+                  format === "limited" ? "Limited" : "Constructed"
+                } matches in this range.`}
           </div>
         )}
       </Section>
@@ -732,8 +919,8 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
               <div
                 style={{ fontSize: "12px", color: "var(--color-text-dark)" }}
               >
-                Background bands show the deck played across each stretch —
-                hover for its stats.
+                Drag across {showRankProgression ? "either chart" : "the chart"}{" "}
+                to zoom. Hover over a deck band for its stats.
               </div>
               <LineChart
                 points={data.winrateSeries}
@@ -744,6 +931,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
                 dividers={data.seasonDividers}
                 activeDeck={hoveredDeck}
                 onBandHover={setHoveredDeck}
+                onZoom={applyZoom}
                 yTicks={[
                   { v: 0, label: "0%" },
                   { v: 50, label: "50%" },
@@ -752,44 +940,47 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
               />
             </Section>
 
-            <Section
-              style={{
-                margin: "0 0 16px",
-                padding: "16px",
-                flexDirection: "column",
-              }}
-            >
-              <div className="separator-title">Rank progression</div>
-              {data.rank.series.length > 0 ? (
-                <LineChart
-                  points={data.rank.series}
-                  color="var(--color-text-link)"
-                  min={0}
-                  max={rankMax}
-                  bands={data.rank.bands}
-                  dividers={data.rank.dividers}
-                  activeDeck={hoveredDeck}
-                  onBandHover={setHoveredDeck}
-                  yTicks={[1, 2, 3, 4, 5, 6].map((cls) => ({
-                    v: cls * 24,
-                    label: RANK_META[cls].name,
-                  }))}
-                  markers={data.rank.ups}
-                />
-              ) : (
-                <div
-                  style={{
-                    padding: "24px",
-                    textAlign: "center",
-                    color: "var(--color-text-dark)",
-                  }}
-                >
-                  Play ranked matches to see your rank climb here, with a badge
-                  each time you advance a rank. (Rank is captured per match
-                  going forward.)
-                </div>
-              )}
-            </Section>
+            {showRankProgression && (
+              <Section
+                style={{
+                  margin: "0 0 16px",
+                  padding: "16px",
+                  flexDirection: "column",
+                }}
+              >
+                <div className="separator-title">Rank progression</div>
+                {data.rank.series.length > 0 ? (
+                  <LineChart
+                    points={data.rank.series}
+                    color="var(--color-text-link)"
+                    min={0}
+                    max={rankMax}
+                    bands={data.rank.bands}
+                    dividers={data.rank.dividers}
+                    activeDeck={hoveredDeck}
+                    onBandHover={setHoveredDeck}
+                    onZoom={applyZoom}
+                    yTicks={[1, 2, 3, 4, 5, 6].map((cls) => ({
+                      v: cls * 24,
+                      label: RANK_META[cls].name,
+                    }))}
+                    markers={data.rank.ups}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      padding: "24px",
+                      textAlign: "center",
+                      color: "var(--color-text-dark)",
+                    }}
+                  >
+                    Play ranked matches to see your rank climb here, with a
+                    badge each time you advance a rank. (Rank is captured per
+                    match going forward.)
+                  </div>
+                )}
+              </Section>
+            )}
 
             {data.decks.length > 0 && (
               <Section
@@ -809,8 +1000,7 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
                   }}
                 >
                   {data.decks.map((d) => {
-                    const decided = d.wins + d.losses;
-                    const wr = decided ? (d.wins / decided) * 100 : 0;
+                    const wr = deckWinRate(d);
                     return (
                       <div
                         key={d.name}
@@ -855,23 +1045,35 @@ export default function ViewTimeline(props: ViewTimelineProps): JSX.Element {
             )}
           </div>
 
-          <div style={{ width: "260px", flexShrink: 0 }}>
-            <Section
-              style={{
-                margin: 0,
-                padding: "16px",
-                flexDirection: "column",
-                position: "sticky",
-                top: "16px",
-              }}
-            >
-              <div className="separator-title">
-                {hoveredDeck ? "Deck" : "Top deck"}
-              </div>
-              <div style={{ marginTop: "10px" }}>
-                <DeckPanel deck={panelDeck} />
-              </div>
-            </Section>
+          <div
+            style={{
+              width: "260px",
+              flexShrink: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: "16px",
+              position: "sticky",
+              top: "16px",
+            }}
+          >
+            {[
+              {
+                key: "top",
+                title: hoveredDeck ? "Deck" : "Top deck",
+                deck: panelDeck,
+              },
+              { key: "most-played", title: "Most played", deck: data.decks[0] },
+            ].map(({ key, title, deck }) => (
+              <Section
+                key={key}
+                style={{ margin: 0, padding: "16px", flexDirection: "column" }}
+              >
+                <div className="separator-title">{title}</div>
+                <div style={{ marginTop: "10px" }}>
+                  <DeckPanel deck={deck} />
+                </div>
+              </Section>
+            ))}
           </div>
         </div>
       )}

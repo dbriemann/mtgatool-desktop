@@ -1,18 +1,13 @@
 /* eslint-disable react/jsx-props-no-spreading */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { useHistory } from "react-router-dom";
 
 import deleteDraft from "../../../data/deleteDraft";
 import { getData } from "../../../data/store";
 import usePagingControls from "../../../hooks/usePagingControls";
-import {
-  DateOption,
-  dateOptions,
-  selectCurrentFilterDate,
-  setDateOption,
-} from "../../../redux/slices/FilterSlice";
+import { selectFilterDateBounds } from "../../../redux/slices/FilterSlice";
 import { AppState } from "../../../redux/stores/rendererStore";
 import { InternalDraftv2 } from "../../../types";
 import isElectron from "../../../utils/electron/isElectron";
@@ -20,10 +15,10 @@ import getEventPrettyName from "../../../utils/getEventPrettyName";
 import getPopupClass from "../../../utils/getPopupClass";
 import { matchRecord } from "../../../utils/matchResults";
 import timeAgo from "../../../utils/timeAgo";
-import InputContainer from "../../InputContainer";
 import PagingControls from "../../PagingControls";
 import PopupComponent from "../../PopupComponent";
 import ConfirmDialog from "../../popups/ConfirmDialog";
+import HistoryDateFilter from "../../ui/HistoryDateFilter";
 import Section from "../../ui/Section";
 import Select from "../../ui/Select";
 import { MatchData } from "../history/convertDbMatchData";
@@ -81,19 +76,11 @@ function eventFilterFn(
 export default function DraftsHome(props: DraftsHomeProps) {
   const { matchesData, datePickerDoShow } = props;
   const history = useHistory();
-  const dispatch = useDispatch();
 
   const draftsIndex = useSelector(
     (state: AppState) => state.mainData.draftsIndex
   );
-  // Same date filter the matches tab uses — one "From" setting for the app.
-  const filterDate = useSelector(selectCurrentFilterDate);
-  const datePickerDate = useSelector(
-    (state: AppState) => state.filter.startDate
-  );
-  const fromDateOption = useSelector(
-    (state: AppState) => state.filter.dateOption
-  );
+  const { start, end } = useSelector(selectFilterDateBounds);
 
   const [records, setRecords] = useState<DraftRecord[]>([]);
   const [eventFilter, setEventFilter] = useState("");
@@ -172,27 +159,28 @@ export default function DraftsHome(props: DraftsHomeProps) {
 
   const filteredRecords = useMemo(() => {
     const matchesEvent = eventFilterFn(eventFilter);
-    const minTime = filterDate.getTime();
     return records.filter(({ draft }) => {
       const time = draft.date ? new Date(draft.date).getTime() : 0;
-      if (time < minTime) return false;
+      if (time < start || time >= end) return false;
       return matchesEvent(draft.eventId, draft.draftSet);
     });
-  }, [records, eventFilter, filterDate]);
+  }, [records, eventFilter, start, end]);
 
   // Event winrate across the drafts on screen. Matches don't record which
   // draft they came from, but they keep the queue's eventId — so every match
   // in one of the filtered drafts' queues (inside the date window) counts.
   const stats = useMemo(() => {
     const eventIds = new Set(filteredRecords.map((r) => r.draft.eventId));
-    const minTime = filterDate.getTime();
     const record = matchRecord(
       matchesData.filter(
-        (match) => eventIds.has(match.eventId) && match.timestamp >= minTime
+        (match) =>
+          eventIds.has(match.eventId) &&
+          match.timestamp >= start &&
+          match.timestamp < end
       )
     );
     return { ...record, matches: record.total };
-  }, [filteredRecords, matchesData, filterDate]);
+  }, [filteredRecords, matchesData, start, end]);
 
   const pagingControlProps = usePagingControls(filteredRecords.length, 25);
   const { pageIndex, pageCount, pageSize, gotoPage } = pagingControlProps;
@@ -210,7 +198,14 @@ export default function DraftsHome(props: DraftsHomeProps) {
   return (
     <>
       <div className="FilterSection">
-        <Section style={{ marginTop: "16px", marginBottom: "16px" }}>
+        <Section
+          style={{
+            marginTop: "16px",
+            marginBottom: "16px",
+            flexWrap: "wrap",
+            gap: "8px",
+          }}
+        >
           <Select
             style={{ width: "280px" }}
             options={eventOptions}
@@ -218,27 +213,7 @@ export default function DraftsHome(props: DraftsHomeProps) {
             current={eventFilter}
             callback={setEventFilter}
           />
-          <div style={{ lineHeight: "32px", marginLeft: "16px" }}>From:</div>
-          <InputContainer style={{ width: "auto" }} title="">
-            <input
-              onClick={datePickerDoShow}
-              style={{
-                backgroundColor: "var(--color-base)",
-                width: "140px",
-                cursor: "pointer",
-              }}
-              readOnly
-              type="date"
-              value={datePickerDate.toISOString().substring(0, 10)}
-            />
-          </InputContainer>
-          <Select
-            options={dateOptions}
-            current={fromDateOption}
-            callback={(opt: DateOption) => {
-              dispatch(setDateOption(opt));
-            }}
-          />
+          <HistoryDateFilter openCalendar={datePickerDoShow} />
         </Section>
       </div>
 
@@ -253,7 +228,7 @@ export default function DraftsHome(props: DraftsHomeProps) {
           <>
             <div className="wip-sign" />
             <h1>No drafts yet</h1>
-            <p style={{ marginBottom: "16px" }}>
+            <p style={{ marginBottom: "16px", flexWrap: "wrap", gap: "8px" }}>
               Your drafts are recorded as you make picks — start one in Arena
               and it will show up here.
             </p>

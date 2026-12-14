@@ -70,7 +70,6 @@ export const defaultConfig = {
   settingsOverlaySection: 0,
   cardsQuality: "normal" as CardQuality,
   startup: true,
-  closeToTray: true,
   closeOnMatch: true,
   cardsSize: 2,
   cardsSizeHoverCard: 10,

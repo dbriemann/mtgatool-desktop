@@ -46,6 +46,7 @@ export default function start(): undefined | (() => void) {
       : null;
   hasStartedBefore = true;
 
+  setLiveLog(inProgress !== null);
   if (inProgress !== null) {
     // Everything about to be replayed belongs to the match being played right
     // now, so the handlers that read live game memory — the opponent's rank
@@ -53,7 +54,6 @@ export default function start(): undefined | (() => void) {
     // flag exists to stop those reads during a *historical* catch-up, where
     // they would answer about the wrong game; here it would only throw away
     // the rank that made the match look broken in the first place.
-    setLiveLog(true);
     console.log(`[log] match in progress, replaying it from ${inProgress}`);
   }
 
@@ -75,23 +75,15 @@ export default function start(): undefined | (() => void) {
     },
     onError: console.error,
     onFinish: () => {
-      // The first onFinish marks the end of the catch-up pass; from here we're
-      // tailing live, so label handlers may do their synchronous memory reads.
       if (!isLiveLog()) {
         setLiveLog(true);
-        // We skipped all readDecks/readCards during catch-up. Do a single
-        // current-state refresh instead of the dozens we avoided — deferred so
-        // the UI paints first (these are blocking native reads).
-        global.setTimeout(() => {
-          try {
-            readDecks();
-            readCards();
-            // A draft in progress that predates this session exists nowhere
-            // in the tailed log — memory is the only catch-up source.
-            catchUpDraftFromMemory().catch(() => undefined);
-          } catch (e) {
-            console.error(e);
-          }
+        // Refresh current memory once after catch-up. Native reads scan the
+        // process table on Linux, so run the background reads sequentially.
+        global.setTimeout(async () => {
+          postChannelMessage({ type: "DAEMON_GET_PLAYER_ID" });
+          await readDecks();
+          await readCards();
+          await catchUpDraftFromMemory().catch(() => undefined);
         }, 3000);
       }
       postChannelMessage({

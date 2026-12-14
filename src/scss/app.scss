@@ -134,6 +134,10 @@ body.live-share-page .app-wrapper-back-no-frame:after {
   height: auto;
 }
 
+.wrapper-inner-desktop {
+  max-width: max(1200px, 80%);
+}
+
 .overflow-ux {
   width: calc(100%);
   position: relative;

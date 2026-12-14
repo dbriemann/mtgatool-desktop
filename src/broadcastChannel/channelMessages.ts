@@ -224,6 +224,7 @@ export interface InventoryUpdatedMessage extends ChannelMessageBase {
 export interface PlayerInventoryMessage extends ChannelMessageBase {
   type: "PLAYER_INVENTORY";
   value: DbInventoryInfo;
+  refreshCollection: boolean;
 }
 
 export interface HoverInMessage extends ChannelMessageBase {

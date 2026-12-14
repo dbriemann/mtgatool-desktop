@@ -213,6 +213,7 @@ export default function DecksList(props: DeckListProps) {
         openHistoryStatsPopup={openHistoryStatsPopup}
         datePickerDoShow={datePickerDoShow}
         disabled={tab === "saved"}
+        hideEventFilter
       >
         {tabsToggle}
       </FilterSection>

@@ -277,7 +277,7 @@ export default function mainChannelListeners() {
     if (msg.data.type === "PLAYER_INVENTORY") {
       const inventoryData = msg.data.value;
       upsertDbInventory(inventoryData);
-      readCards();
+      if (msg.data.refreshCollection) readCards();
     }
 
     if (msg.data.type === "UPDATE_ACTIVE_EVENTS") {

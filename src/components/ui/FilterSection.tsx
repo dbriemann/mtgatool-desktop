@@ -1,21 +1,14 @@
-/* eslint-disable no-unused-vars */
-
-import { MutableRefObject, useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import { ReactComponent as SyncIcon } from "../../assets/images/svg/cloud-sync.svg";
 import { ReactComponent as StatsIcon } from "../../assets/images/svg/stats.svg";
 import syncMatches from "../../data/syncMatches";
-import {
-  DateOption,
-  dateOptions,
-  setDateOption,
-  setEvents,
-} from "../../redux/slices/FilterSlice";
+import { setEvents } from "../../redux/slices/FilterSlice";
 import { AppState } from "../../redux/stores/rendererStore";
 import getEventPrettyName from "../../utils/getEventPrettyName";
-import InputContainer from "../InputContainer";
 import SvgButton from "../SvgButton";
+import HistoryDateFilter from "./HistoryDateFilter";
 import Section from "./Section";
 import Select from "./Select";
 
@@ -26,24 +19,23 @@ interface FilterSectionProps {
   children?: React.ReactNode;
   /** Grey out and ignore the filter controls (children stay active). */
   disabled?: boolean;
+  hideEventFilter?: boolean;
 }
 
 export default function FilterSection(props: FilterSectionProps) {
   const fullStats = useSelector((state: AppState) => state.mainData.fullStats);
-  const datePickerDate = useSelector(
-    (state: AppState) => state.filter.startDate
-  );
   const eventFilter = useSelector(
     (state: AppState) => state.filter.eventsFilter
   );
-  const fromDateOption = useSelector(
-    (state: AppState) => state.filter.dateOption
-  );
   const dispatch = useDispatch();
 
-  const { openHistoryStatsPopup, datePickerDoShow, children, disabled } = props;
-
-  const containerRef: MutableRefObject<HTMLInputElement | null> = useRef(null);
+  const {
+    openHistoryStatsPopup,
+    datePickerDoShow,
+    children,
+    disabled,
+    hideEventFilter,
+  } = props;
 
   const setEventFilter = useCallback((evid: string) => {
     dispatch(setEvents(evid));
@@ -108,48 +100,33 @@ export default function FilterSection(props: FilterSectionProps) {
   return (
     <>
       <div className="FilterSection">
-        <Section style={{ marginTop: "16px", marginBottom: "16px" }}>
+        <Section
+          style={{ marginTop: "16px", marginBottom: "16px", flexWrap: "wrap" }}
+        >
           {children}
           <div
             style={{
               display: "flex",
               flexGrow: 1,
+              flexWrap: "wrap",
+              gap: "8px",
               opacity: disabled ? 0.4 : 1,
               pointerEvents: disabled ? "none" : undefined,
               transition: "opacity 0.2s ease-in-out",
             }}
           >
-            <Select
-              style={{ width: "280px" }}
-              options={transformedEvents}
-              optionFormatter={(e) =>
-                e === "" ? "All" : getEventPrettyName(e)
-              }
-              current={eventFilter}
-              callback={setEventFilter}
-            />
-            <div style={{ lineHeight: "32px", marginLeft: "16px" }}>From:</div>
-            <InputContainer style={{ width: "auto" }} title="">
-              <input
-                onClick={datePickerDoShow}
-                ref={containerRef}
-                style={{
-                  backgroundColor: "var(--color-base)",
-                  width: "140px",
-                  cursor: "pointer",
-                }}
-                readOnly
-                type="date"
-                value={datePickerDate.toISOString().substring(0, 10)}
+            {!hideEventFilter && (
+              <Select
+                style={{ width: "280px" }}
+                options={transformedEvents}
+                optionFormatter={(e) =>
+                  e === "" ? "All" : getEventPrettyName(e)
+                }
+                current={eventFilter}
+                callback={setEventFilter}
               />
-            </InputContainer>
-            <Select
-              options={dateOptions}
-              current={fromDateOption}
-              callback={(opt: DateOption) => {
-                dispatch(setDateOption(opt));
-              }}
-            />
+            )}
+            <HistoryDateFilter openCalendar={datePickerDoShow} />
 
             <SvgButton
               svg={SyncIcon}

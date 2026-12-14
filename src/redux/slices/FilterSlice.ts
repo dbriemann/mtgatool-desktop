@@ -8,37 +8,38 @@ import { StatsDeck } from "../../types/dbTypes";
 import {
   Filters,
   FilterTypeBase,
-  MinMaxFilterType,
   StringFilterType,
 } from "../../types/genericFilterTypes";
+import {
+  ALL_TIME,
+  DATE_RANGES,
+  DateRange,
+  getActiveSeason,
+  getDateBounds,
+} from "../../utils/dateRanges";
 import getLocalSetting from "../../utils/getLocalSetting";
 import setLocalSetting from "../../utils/setLocalSetting";
 import setFilter from "../../utils/tables/filters/setFilter";
 import { AppState } from "../stores/rendererStore";
 
-export type DateOption =
-  | "All Time"
-  | "Custom"
-  | "Last 24 hours"
-  | "Last 30 days"
-  | "Last Year";
+export type DateOption = DateRange | "Custom";
 
-const getCurrentFilterDate = (dateOption: DateOption, startDate: Date) => {
-  switch (dateOption) {
-    case "Custom":
-      return startDate;
-    case "All Time":
-      return new Date(0);
-    case "Last Year":
-      return new Date(Date.now() - 31557600000);
-    case "Last 30 days":
-      return new Date(Date.now() - 2592000000);
+function readDateOption(): DateOption {
+  const saved = getLocalSetting("filterDateOption");
+  switch (saved) {
     case "Last 24 hours":
-      return new Date(Date.now() - 86400000);
+    case "Last day":
+      return "Last 24h";
+    case "Last 30 days":
+      return "Last month";
+    case "Last Year":
+      return "Last year";
+    case "Custom":
+      return saved;
     default:
-      return new Date(0);
+      return DATE_RANGES.find((range) => range === saved) ?? ALL_TIME;
   }
-};
+}
 
 const calculateAllMatchDataFilters = (): Filters<MatchData> => {
   const filters: FilterTypeBase[] = [];
@@ -53,19 +54,6 @@ const calculateAllMatchDataFilters = (): Filters<MatchData> => {
   };
   console.log("setting playerId to ", getLocalSetting("playerId") || "");
   filters.push(playerFilter);
-
-  const date = new Date(parseInt(getLocalSetting("filterDate"), 10));
-  const dateOption = getLocalSetting("filterDateOption") as DateOption;
-  const dateFilter: MinMaxFilterType<MatchData> = {
-    type: "minmax",
-    id: "timestamp",
-    value: {
-      value: getCurrentFilterDate(dateOption, date).getTime(),
-      mode: ">",
-      not: false,
-    },
-  };
-  filters.push(dateFilter);
 
   const eventFilter: StringFilterType<MatchData> = {
     type: "string",
@@ -87,7 +75,7 @@ const calculateAllDeckFilters = (): Filters<StatsDeck> => {
 
 const initialFilterState = {
   startDate: new Date(parseInt(getLocalSetting("filterDate"), 10)),
-  dateOption: getLocalSetting("filterDateOption") as DateOption,
+  dateOption: readDateOption() as DateOption,
   eventsFilter: getLocalSetting("filterEventOptions"),
   matchDataFilters: calculateAllMatchDataFilters(),
   deckFilters: calculateAllDeckFilters(),
@@ -98,53 +86,20 @@ const initialFilterState = {
 };
 
 type FilterState = typeof initialFilterState;
-export const dateOptions = [
-  "All Time",
-  "Custom",
-  "Last 24 hours",
-  "Last 30 days",
-  "Last Year",
-] as DateOption[];
-
 const filterSlice = createSlice({
   name: "filters",
   initialState: initialFilterState,
   reducers: {
     setDate: (state: FilterState, action: PayloadAction<Date>): void => {
       state.startDate = action.payload;
-      const newFilters = setFilter(state.matchDataFilters, {
-        type: "minmax",
-        id: "timestamp",
-        value: {
-          value: action.payload.getTime(),
-          mode: ">",
-          not: false,
-        },
-      });
-
       setLocalSetting("filterDate", action.payload.getTime().toString());
-      state.matchDataFilters = newFilters;
     },
     setDateOption: (
       state: FilterState,
       action: PayloadAction<DateOption>
     ): void => {
       state.dateOption = action.payload;
-
-      const newFilters = setFilter(state.matchDataFilters, {
-        type: "minmax",
-        id: "timestamp",
-        value: {
-          value: getCurrentFilterDate(
-            state.dateOption,
-            state.startDate
-          ).getTime(),
-          mode: ">",
-          not: false,
-        },
-      });
       setLocalSetting("filterDateOption", action.payload);
-      state.matchDataFilters = newFilters;
     },
     setEvents: (state: FilterState, action: PayloadAction<string>): void => {
       state.eventsFilter = action.payload;
@@ -198,15 +153,54 @@ export const {
 export const selectStartDate = (state: AppState) => {
   return state.filter.startDate;
 };
-export const selectDateOption = (state: AppState) => {
+export const selectDateOption = (state: AppState): DateOption => {
   return state.filter.dateOption;
 };
 
-export const selectCurrentFilterDate = createSelector(
-  [selectDateOption, selectStartDate],
-  (dateOption, startDate) => {
-    return getCurrentFilterDate(dateOption, startDate);
+export const selectActiveSeason = createSelector(
+  [(state: AppState) => state.mainData.seasons],
+  (seasons) => getActiveSeason(seasons)
+);
+
+export const selectFilterDateBounds = createSelector(
+  [selectDateOption, selectStartDate, selectActiveSeason],
+  (dateOption, startDate, activeSeason) =>
+    dateOption === "Custom"
+      ? { start: startDate.getTime(), end: Infinity }
+      : getDateBounds(dateOption, activeSeason)
+);
+
+export const selectMatchDataFilters = createSelector(
+  [
+    (state: AppState) => state.filter.matchDataFilters,
+    selectFilterDateBounds,
+    selectDateOption,
+  ],
+  (filters, { start, end }, option): Filters<MatchData> => {
+    const datedFilters = setFilter(filters, {
+      type: "minmax",
+      id: "timestamp",
+      value: {
+        value: start,
+        mode: option === "Custom" ? ">" : ">=",
+        not: false,
+      },
+    });
+    if (end === Infinity) return datedFilters;
+    return [
+      ...datedFilters,
+      {
+        type: "minmax",
+        id: "timestamp",
+        value: { value: end, mode: "<", not: false },
+      },
+    ];
   }
+);
+
+export const selectDeckMatchFilters = createSelector(
+  [selectMatchDataFilters],
+  (filters) => filters.filter((filter) => filter.id !== "eventId")
 );
 
 export default filterSlice;

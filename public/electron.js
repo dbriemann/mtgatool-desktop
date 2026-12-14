@@ -18,6 +18,7 @@ const iconTray8x = "icon-tray@8x.png";
 const icon256 = "icon-256.png";
 
 let tray = null;
+let isQuitting = false;
 
 app.disableHardwareAcceleration();
 app.setAppUserModelId("com.mtgatool.desktop");
@@ -47,16 +48,15 @@ if (debugPort) {
   console.log(`[cdp] devtools protocol on http://127.0.0.1:${debugPort}`);
 }
 
-function quit() {
-  app.quit();
-  app.exit();
+function quitOnWindowClosed() {
+  if (!isQuitting) app.quit();
 }
 
 const singleLock = app.requestSingleInstanceLock();
 
 if (!singleLock) {
   console.log("We dont have single instance lock! quitting the app.");
-  quit();
+  app.exit();
 }
 
 function sendInit() {
@@ -229,9 +229,7 @@ function createWindow() {
       })
   );
 
-  mainGlobals.backgroundWindow.on("closed", () => {
-    quit();
-  });
+  mainGlobals.backgroundWindow.on("closed", quitOnWindowClosed);
 
   mainGlobals.mainWindow = new BrowserWindow({
     backgroundColor: "#000",
@@ -292,20 +290,13 @@ function createWindow() {
       label: "Quit",
       click: () => {
         console.log("Bye bye!");
-        quit();
+        app.quit();
       },
     },
   ]);
   tray.setContextMenu(contextMenu);
 
-  mainGlobals.mainWindow.on("closed", () => {
-    quit();
-  });
-
-  mainGlobals.mainWindow.on("close", (e) => {
-    e.preventDefault();
-    mainGlobals.mainWindow.hide();
-  });
+  mainGlobals.mainWindow.on("closed", quitOnWindowClosed);
 
   mainGlobals.mainWindow.webContents.once("dom-ready", () => {
     mainGlobals.mainWindow.show();
@@ -360,8 +351,10 @@ function createUpdaterWindow() {
   );
 
   win.on("close", (e) => {
-    win.hide();
-    e.preventDefault();
+    if (!isQuitting) {
+      win.hide();
+      e.preventDefault();
+    }
   });
 
   return win;
@@ -383,10 +376,6 @@ function startUpdater() {
 }
 
 function installUpdate() {
-  // app.on("before-quit", () => {
-  //   quit();
-  // });
-
   autoUpdater.quitAndInstall(true, true);
 }
 
@@ -441,9 +430,13 @@ app.whenReady().then(() => {
 
 app.on("ready", preCreateWindow);
 
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
-    quit();
+    quitOnWindowClosed();
   }
 });
 

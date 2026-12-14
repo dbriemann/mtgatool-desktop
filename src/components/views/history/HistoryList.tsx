@@ -7,7 +7,7 @@ import { useHistory } from "react-router-dom";
 import { getUserNamespacedKey } from "../../../data/store";
 import usePagingControls from "../../../hooks/usePagingControls";
 import reduxAction from "../../../redux/reduxAction";
-import { selectCurrentFilterDate } from "../../../redux/slices/FilterSlice";
+import { selectMatchDataFilters } from "../../../redux/slices/FilterSlice";
 import { AppState } from "../../../redux/stores/rendererStore";
 import aggregateStats from "../../../utils/aggregateStats";
 import doHistoryFilter from "../../../utils/tables/doHistoryFilter";
@@ -27,10 +27,7 @@ interface HistoryListProps {
 }
 
 export default function HistoryList(props: HistoryListProps) {
-  const filters = useSelector(
-    (state: AppState) => state.filter.matchDataFilters
-  );
-  const filterDate = useSelector(selectCurrentFilterDate);
+  const filters = useSelector(selectMatchDataFilters);
 
   const matchesTotal = useSelector(
     (state: AppState) => state.renderer.matchesTotal
@@ -65,7 +62,7 @@ export default function HistoryList(props: HistoryListProps) {
       return filtered;
     }
     return [];
-  }, [dispatch, matchesData, filters, sortValue, filterDate]);
+  }, [dispatch, matchesData, filters, sortValue]);
 
   const pagingControlProps = usePagingControls(filteredData.length, 25);
   const { pageIndex, pageCount, gotoPage } = pagingControlProps;

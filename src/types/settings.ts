@@ -30,7 +30,6 @@ export interface SettingsData {
   cardsSize: number;
   cardsSizeHoverCard: number;
   closeOnMatch: boolean;
-  closeToTray: boolean;
   collectionQuery: string;
   collectionMode: string;
   enableKeyboardShortcuts: boolean;
