@@ -12,6 +12,19 @@ import HistoryDateFilter from "./HistoryDateFilter";
 import Section from "./Section";
 import Select from "./Select";
 
+const RANKED_EVENTS = [
+  "Alchemy_Ladder",
+  "Ladder",
+  "Historic_Ladder",
+  "Timeless_Ladder",
+  "Explorer_Ladder",
+  "Traditional_Ladder",
+  "Traditional_Alchemy_Ladder",
+  "Traditional_Historic_Ladder",
+  "Traditional_Timeless_Ladder",
+  "Traditional_Explorer_Ladder",
+];
+
 interface FilterSectionProps {
   openHistoryStatsPopup: () => void;
   datePickerDoShow: () => void;
@@ -19,11 +32,10 @@ interface FilterSectionProps {
   children?: React.ReactNode;
   /** Grey out and ignore the filter controls (children stay active). */
   disabled?: boolean;
-  hideEventFilter?: boolean;
+  eventIds?: string[];
 }
 
 export default function FilterSection(props: FilterSectionProps) {
-  const fullStats = useSelector((state: AppState) => state.mainData.fullStats);
   const eventFilter = useSelector(
     (state: AppState) => state.filter.eventsFilter
   );
@@ -34,60 +46,24 @@ export default function FilterSection(props: FilterSectionProps) {
     datePickerDoShow,
     children,
     disabled,
-    hideEventFilter,
+    eventIds,
   } = props;
 
   const setEventFilter = useCallback((evid: string) => {
     dispatch(setEvents(evid));
   }, []);
 
-  const allEvents = fullStats ? [...fullStats.eventsIndex] : [""];
-
-  let transformedEvents = allEvents.sort();
-
-  const rankedEvents: string[] = [
-    "Alchemy_Ladder",
-    "Ladder",
-    "Historic_Ladder",
-    "Explorer_Ladder",
-    "Traditional_Ladder",
-    "Timeless_Ladder",
-    "Traditional_Alchemy_Ladder",
-    "Traditional_Historic_Ladder",
-    "Traditional_Explorer_Ladder",
-    "Traditional_Tmeless_Ladder",
-  ];
-
-  const drafts: string[] = [];
-
-  allEvents.forEach((ev) => {
-    if (rankedEvents.includes(ev)) {
-      transformedEvents.splice(transformedEvents.indexOf(ev), 1);
-    }
-    if (ev.indexOf("Draft") !== -1) {
-      transformedEvents.splice(transformedEvents.indexOf(ev), 1);
-      drafts.push(ev);
-    }
-  });
-
-  transformedEvents = [
+  const availableEvents = [...new Set([...(eventIds ?? []), eventFilter])]
+    .filter((id) => id && !RANKED_EVENTS.includes(id))
+    .sort();
+  const draftEvents = availableEvents.filter((id) => id.includes("Draft"));
+  const otherEvents = availableEvents.filter((id) => !id.includes("Draft"));
+  const eventOptions = [
     "",
     "%%Ranked",
-    "Alchemy_Ladder",
-    "Ladder",
-    "Alchemy_Ladder",
-    "Historic_Ladder",
-    "Timeless_Ladder",
-    "Explorer_Ladder",
-    "Traditional_Ladder",
-    "Traditional_Alchemy_Ladder",
-    "Traditional_Historic_Ladder",
-    "Traditional_Timeless_Ladder",
-    "Traditional_Explorer_Ladder",
-    "%%Drafts",
-    ...drafts,
-    "%%Other Events",
-    ...new Set(transformedEvents),
+    ...RANKED_EVENTS,
+    ...(draftEvents.length ? ["%%Drafts", ...draftEvents] : []),
+    ...(otherEvents.length ? ["%%Other Events", ...otherEvents] : []),
   ];
 
   const refreshMatches = useCallback(() => {
@@ -115,10 +91,10 @@ export default function FilterSection(props: FilterSectionProps) {
               transition: "opacity 0.2s ease-in-out",
             }}
           >
-            {!hideEventFilter && (
+            {eventIds && (
               <Select
                 style={{ width: "280px" }}
-                options={transformedEvents}
+                options={eventOptions}
                 optionFormatter={(e) =>
                   e === "" ? "All" : getEventPrettyName(e)
                 }

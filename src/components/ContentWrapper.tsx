@@ -24,7 +24,6 @@ import getPlayerNameWithoutSuffix from "../utils/getPlayerNameWithoutSuffix";
 import getPopupClass from "../utils/getPopupClass";
 import { resultClass } from "../utils/matchResults";
 import Deck from "../utils/mtga/deck";
-import doHistoryFilter from "../utils/tables/doHistoryFilter";
 import timeAgo from "../utils/timeAgo";
 import vodiFn from "../utils/voidfn";
 import PopupComponent from "./PopupComponent";
@@ -62,6 +61,8 @@ function delay(transition: any, timeout: number): any {
     await next(transition);
   };
 }
+
+const EMPTY_MATCHES: MatchData[] = [];
 
 export interface ContentWrapperProps {
   forceOs?: string;
@@ -113,14 +114,31 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
     (state: AppState) => state.mainData.matchesIndex
   );
 
-  const [matchesData, setMatchesData] = useState<MatchData[]>([]);
+  const [loadedMatches, setLoadedMatches] = useState({
+    uuid: currentUUID,
+    matches: EMPTY_MATCHES,
+  });
+  const matchesData =
+    loadedMatches.uuid === currentUUID ? loadedMatches.matches : EMPTY_MATCHES;
 
   useEffect(() => {
-    getMatchesData(matchesIndex, currentUUID).then((d) => {
-      if (d) {
-        setMatchesData(d);
-      }
-    });
+    let cancelled = false;
+    getMatchesData(matchesIndex, currentUUID)
+      .then((matches) => {
+        if (!cancelled) {
+          setLoadedMatches({
+            uuid: currentUUID,
+            matches: matches ?? EMPTY_MATCHES,
+          });
+        }
+      })
+      // eslint-disable-next-line no-console
+      .catch((error) =>
+        console.warn("[history] Could not load matches", error)
+      );
+    return () => {
+      cancelled = true;
+    };
   }, [matchesIndex, currentUUID]);
 
   useEffect(() => {
@@ -138,23 +156,11 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
   }, [uuidData, currentUUID, forceCollection, cardsDbReady]);
 
   useEffect(() => {
-    if (params.page === "decks") {
-      reduxAction(dispatch, {
-        type: "SET_FULL_STATS",
-        arg: aggregateStats(matchesData, matchFilters),
-      });
-
-      if (matchFilters) {
-        const filtered = doHistoryFilter(matchesData, matchFilters, undefined);
-
-        const newHistoryStats = aggregateStats(filtered);
-        reduxAction(dispatch, {
-          type: "SET_HISTORY_STATS",
-          arg: newHistoryStats,
-        });
-      }
-    }
-  }, [dispatch, params, matchesData, matchFilters]);
+    if (params.page !== "decks") return;
+    const stats = aggregateStats(matchesData, matchFilters);
+    reduxAction(dispatch, { type: "SET_FULL_STATS", arg: stats });
+    reduxAction(dispatch, { type: "SET_HISTORY_STATS", arg: stats });
+  }, [dispatch, params.page, matchesData, matchFilters]);
 
   const prevIndex = Object.keys(views).findIndex(
     (k) => k == paths.current[paths.current.length - 1]
@@ -228,8 +234,6 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
     openShareDeck.current();
   }, []);
 
-  const CurrentPage = Object.values(views)[viewIndex];
-
   const datePickerCallbackRef = useRef((_d: Date) => {
     dispatch(setDate(_d));
     dispatch(setDateOption("Custom"));
@@ -241,6 +245,26 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
     undefined,
     datePickerCallbackRef.current || vodiFn
   );
+
+  function renderPage(index: number) {
+    const Page = Object.values(views)[index];
+    return (
+      <Page
+        collectionEpoch={collectionEpoch}
+        openAdvancedCollectionSearch={openAdvancedCollectionSearch.current}
+        openCollectionQueryHelp={openCollectionQueryHelp.current}
+        openHistoryStatsPopup={openHistoryStatsPopup.current}
+        openDeckView={(deck: Deck) => {
+          setDeckView(deck);
+          openDeckView.current();
+        }}
+        datePickerDoShow={datePickerDoShow}
+        matchesData={matchesData}
+        deleteMatchCallback={askDeleteMatch}
+        shareDeckCallback={askShareDeck}
+      />
+    );
+  }
 
   return (
     <>
@@ -356,58 +380,21 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
         >
           <div className="overflow-ux">
             {getCssQuality() === "high" ? (
-              transitions.map(({ item, props }) => {
-                const Page = Object.values(views)[item];
-                return (
-                  <animated.div
-                    className="view-container"
-                    key={`${Object.keys(views)[item]}-container`}
-                    style={{
-                      ...props,
-                    }}
-                  >
-                    <Page
-                      key={`${Object.keys(views)[item]}-page`}
-                      collectionEpoch={collectionEpoch}
-                      openAdvancedCollectionSearch={
-                        openAdvancedCollectionSearch.current
-                      }
-                      openCollectionQueryHelp={openCollectionQueryHelp.current}
-                      openHistoryStatsPopup={openHistoryStatsPopup.current}
-                      openDeckView={(deck: Deck) => {
-                        setDeckView(deck);
-                        openDeckView.current();
-                      }}
-                      datePickerDoShow={datePickerDoShow}
-                      matchesData={matchesData}
-                      deleteMatchCallback={askDeleteMatch}
-                      shareDeckCallback={askShareDeck}
-                    />
-                  </animated.div>
-                );
-              })
+              transitions.map(({ item, props }) => (
+                <animated.div
+                  className="view-container"
+                  key={Object.keys(views)[item]}
+                  style={props}
+                >
+                  {renderPage(item)}
+                </animated.div>
+              ))
             ) : (
               <div
                 className="view-container"
-                key={`${Object.keys(views)[viewIndex]}-container`}
+                key={Object.keys(views)[viewIndex]}
               >
-                <CurrentPage
-                  key={`${Object.keys(views)[viewIndex]}-page`}
-                  collectionEpoch={collectionEpoch}
-                  openAdvancedCollectionSearch={
-                    openAdvancedCollectionSearch.current
-                  }
-                  openCollectionQueryHelp={openCollectionQueryHelp.current}
-                  openDeckView={(deck: Deck) => {
-                    setDeckView(deck);
-                    openDeckView.current();
-                  }}
-                  openHistoryStatsPopup={openHistoryStatsPopup.current}
-                  datePickerDoShow={datePickerDoShow}
-                  matchesData={matchesData}
-                  deleteMatchCallback={askDeleteMatch}
-                  shareDeckCallback={askShareDeck}
-                />
+                {renderPage(viewIndex)}
               </div>
             )}
           </div>

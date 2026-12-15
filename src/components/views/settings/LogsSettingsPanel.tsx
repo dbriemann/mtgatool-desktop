@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 
 import postChannelMessage from "../../../broadcastChannel/postChannelMessage";
@@ -25,9 +25,11 @@ export default function LogsSettingsPanel(): JSX.Element {
   const dispatch = useDispatch();
   const lastLogUpdate = globalData.lastLogCheck;
   const [path, setPath] = useState(getLocalSetting("logPath"));
-  const [_rerender, setRerender] = useState(0);
-
-  setTimeout(() => setRerender(new Date().getTime()), 500);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, []);
 
   // Arena log controls
   const arenaLogCallback = useCallback((value: string): void => {
@@ -46,7 +48,7 @@ export default function LogsSettingsPanel(): JSX.Element {
     });
   }, [arenaLogCallback]);
 
-  const isReading = new Date().getTime() - lastLogUpdate < 1000;
+  const isReading = now - lastLogUpdate < 1000;
 
   const logFileExists = isElectron() ? getLogExists(path) : false;
   const archiveDirectory = logArchivePath();

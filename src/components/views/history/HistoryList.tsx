@@ -49,20 +49,21 @@ export default function HistoryList(props: HistoryListProps) {
     sort: -1,
   });
 
-  const filteredData = useMemo(() => {
-    if (filters) {
-      const filtered = doHistoryFilter(matchesData, filters, sortValue);
+  const eventIds = useMemo(
+    () => [...new Set(matchesData.map((match) => match.eventId))],
+    [matchesData]
+  );
+  const filteredData = useMemo(
+    () => doHistoryFilter(matchesData, filters, sortValue),
+    [matchesData, filters, sortValue]
+  );
 
-      const newHistoryStats = aggregateStats(filtered);
-      reduxAction(dispatch, {
-        type: "SET_HISTORY_STATS",
-        arg: newHistoryStats,
-      });
-
-      return filtered;
-    }
-    return [];
-  }, [dispatch, matchesData, filters, sortValue]);
+  useEffect(() => {
+    reduxAction(dispatch, {
+      type: "SET_HISTORY_STATS",
+      arg: aggregateStats(filteredData),
+    });
+  }, [dispatch, filteredData]);
 
   const pagingControlProps = usePagingControls(filteredData.length, 25);
   const { pageIndex, pageCount, gotoPage } = pagingControlProps;
@@ -96,6 +97,7 @@ export default function HistoryList(props: HistoryListProps) {
       <FilterSection
         openHistoryStatsPopup={openHistoryStatsPopup}
         datePickerDoShow={datePickerDoShow}
+        eventIds={eventIds}
       />
       {isFetching ? (
         <Section
