@@ -24,6 +24,11 @@ export interface UserRecoveryData {
   iv: string;
 }
 
+export interface Winrate {
+  wins: number;
+  losses: number;
+}
+
 export interface CardWinrateData {
   name: string;
   wins: number;
@@ -38,8 +43,30 @@ export interface CardWinrateData {
   sideOutLosses: number;
   initHandWins: number;
   initHandsLosses: number;
+  initHandCastGames: number;
+  initHandGamesWithCastData: number;
+  handImpact?: { withCard: Winrate; withoutCard: Winrate };
   mulligans: number;
   colors: { [key: number]: { wins: number; losses: number } };
+}
+
+export interface FirstHandWinrate {
+  overall: Winrate;
+  onThePlay: Winrate;
+  onTheDraw: Winrate;
+}
+
+export interface ManaConsistencyWinrate {
+  occurred: Winrate;
+  otherwise: Winrate;
+}
+
+export interface DeckStatisticsData {
+  mulligans: Record<number, FirstHandWinrate>;
+  matchups: Record<number, FirstHandWinrate>;
+  duration: Record<string, FirstHandWinrate>;
+  openingCurve: Record<string, Winrate>;
+  mana: Record<string, ManaConsistencyWinrate>;
 }
 
 export interface StatsDeck {
@@ -67,6 +94,8 @@ export interface StatsDeck {
   };
   totalGames: number;
   cardWinrates: Record<number, CardWinrateData>;
+  firstHandWinrates?: Record<number, FirstHandWinrate>;
+  details?: DeckStatisticsData;
   winrate: number;
 }
 

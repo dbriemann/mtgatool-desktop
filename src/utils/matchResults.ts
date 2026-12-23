@@ -1,4 +1,5 @@
 import { ResultSpec } from "../types/greTypes";
+import { InternalMatch } from "../types/match";
 
 export type MatchOutcome = "win" | "loss" | "draw";
 
@@ -74,6 +75,30 @@ export function cumulativeWinrates(matches: MatchScore[]) {
 // Arena may attach a team id to a draw. The result type takes precedence.
 export function gameResultWinner(result: ResultSpec): number {
   return result.result === "ResultType_Draw" ? 0 : result.winningTeamId || 0;
+}
+
+// Old recordings only tracked the starting seat for the match's first game.
+export function gameOnThePlay(
+  match: InternalMatch,
+  index: number
+): boolean | undefined {
+  const game = match.gameStats[index];
+  if (!game) return undefined;
+
+  if (match.toolVersion >= 262400) {
+    return game.onThePlay > 0
+      ? game.onThePlay === match.player.seat
+      : undefined;
+  }
+  if (index === 0) {
+    return match.onThePlay > 0
+      ? match.onThePlay === match.player.seat
+      : undefined;
+  }
+  const previous = match.gameStats[index - 1];
+  return previous && previous.winner > 0
+    ? previous.winner !== match.player.seat
+    : undefined;
 }
 
 export function countGameResults(

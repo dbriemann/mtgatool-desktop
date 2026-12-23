@@ -29,6 +29,7 @@ export const settingKeys = [
   "collectionSetBands",
   "formatsSnapshotHash",
   "timelineRange",
+  "deckStatisticsVersions",
 ] as const;
 
 export type SettingKey = typeof settingKeys[number];
@@ -77,4 +78,5 @@ export const defaultSettings: Record<SettingKey, string> = {
   // treatment as the website.
   backgroundShade: "true",
   timelineRange: "{}",
+  deckStatisticsVersions: "{}",
 };

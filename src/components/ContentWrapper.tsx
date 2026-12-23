@@ -15,7 +15,7 @@ import {
 } from "../redux/slices/FilterSlice";
 import { AppState } from "../redux/stores/rendererStore";
 import { defaultCardsData, StatsDeck } from "../types/dbTypes";
-import aggregateStats from "../utils/aggregateStats";
+import aggregateStats, { loadStatsCards } from "../utils/aggregateStats";
 import cardsDb from "../utils/cardsDb/cardsDbClient";
 import isElectron from "../utils/electron/isElectron";
 import getCssQuality from "../utils/getCssQuality";
@@ -156,10 +156,21 @@ const ContentWrapper = (mainProps: ContentWrapperProps) => {
   }, [uuidData, currentUUID, forceCollection, cardsDbReady]);
 
   useEffect(() => {
-    if (params.page !== "decks") return;
-    const stats = aggregateStats(matchesData, matchFilters);
-    reduxAction(dispatch, { type: "SET_FULL_STATS", arg: stats });
-    reduxAction(dispatch, { type: "SET_HISTORY_STATS", arg: stats });
+    if (params.page !== "decks") return undefined;
+    let cancelled = false;
+    loadStatsCards(matchesData)
+      .catch((error) =>
+        console.warn("[decks] Could not load statistics cards", error)
+      )
+      .then(() => {
+        if (cancelled) return;
+        const stats = aggregateStats(matchesData, matchFilters);
+        reduxAction(dispatch, { type: "SET_FULL_STATS", arg: stats });
+        reduxAction(dispatch, { type: "SET_HISTORY_STATS", arg: stats });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [dispatch, params.page, matchesData, matchFilters]);
 
   const prevIndex = Object.keys(views).findIndex(

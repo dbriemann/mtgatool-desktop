@@ -61,7 +61,7 @@ export default function HistoryList(props: HistoryListProps) {
   useEffect(() => {
     reduxAction(dispatch, {
       type: "SET_HISTORY_STATS",
-      arg: aggregateStats(filteredData),
+      arg: aggregateStats(filteredData, undefined, false),
     });
   }, [dispatch, filteredData]);
 

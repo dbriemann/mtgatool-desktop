@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-types */
 
+import { ActionLogV2 } from "../components/action-log-v2/types";
 import Deck from "../utils/mtga/deck";
 import Chances from "./chances";
 import { CardCast, MatchGameStats, PriorityTimers } from "./currentMatch";
@@ -93,7 +94,7 @@ export interface InternalMatch {
    * on every match recorded before this existed.
    */
   mvp?: MatchMvp;
-  actionLog: string;
+  actionLog: string | ActionLogV2;
   type: "match";
 }
 

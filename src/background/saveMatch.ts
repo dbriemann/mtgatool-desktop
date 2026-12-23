@@ -67,7 +67,7 @@ function generateInternalMatch(): InternalMatch {
               ? currentMatch.playerSeat
               : currentMatch.oppSeat
           ),
-    actionLog: globalStore.currentActionLog as any,
+    actionLog: globalStore.currentActionLog,
     type: "match",
   };
 

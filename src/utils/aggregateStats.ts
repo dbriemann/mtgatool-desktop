@@ -1,17 +1,51 @@
 /* eslint-disable radix */
 import { MatchData } from "../components/views/history/convertDbMatchData";
 import { FACE_ROOM } from "../constants";
-import { CardWinrateData, StatsDeck } from "../types/dbTypes";
+import { CardObject } from "../types";
+import { CardWinrateData, StatsDeck, Winrate } from "../types/dbTypes";
 import { Filters } from "../types/genericFilterTypes";
+import { InternalMatch } from "../types/match";
+import actionLogManaStats, { actionLogLines } from "./actionLogManaStats";
+import cardsDb from "./cardsDb/cardsDbClient";
+import {
+  emptyDeckStatistics,
+  emptyWinrate,
+  recordDeckGameStatistics,
+} from "./deckStatistics";
+import { recordFirstHandResult } from "./firstHandWinrates";
 import isLimitedEventId from "./isLimitedEventId";
 import { currentMatchStreak } from "./matchResults";
 import Colors from "./mtga/colors";
 import database from "./mtga/database";
 import doHistoryFilter from "./tables/doHistoryFilter";
 
-export interface Winrate {
-  wins: number;
-  losses: number;
+export type { Winrate } from "../types/dbTypes";
+
+// The statistics use synchronous card lookups. Populate their cache before
+// aggregating deck history, including hands from older deck versions.
+export async function loadStatsCards(matches: MatchData[]): Promise<void> {
+  const ids = new Set<number>();
+  matches.forEach(({ internalMatch }) => {
+    const { playerDeck, gameStats } = internalMatch;
+    playerDeck.mainDeck?.forEach((card) => ids.add(card.id));
+    playerDeck.sideboard?.forEach((card) => ids.add(card.id));
+    Object.values(gameStats).forEach((game) => {
+      game?.deck?.mainDeck?.forEach((card) => ids.add(card.id));
+      game?.cardsCast?.forEach((cast) => ids.add(cast.grpId));
+      game?.handsDrawn?.forEach((hand) => hand?.forEach((id) => ids.add(id)));
+      game?.sideboardChanges?.added?.forEach((id) => ids.add(id));
+      game?.sideboardChanges?.removed?.forEach((id) => ids.add(id));
+    });
+    actionLogLines(internalMatch).forEach((line) => {
+      if (
+        line.type === "DRAW" &&
+        line.seat === internalMatch.player.seat &&
+        line.grpId
+      )
+        ids.add(line.grpId);
+    });
+  });
+  await cardsDb.cards([...ids]);
 }
 
 function newCardWinrate(grpId: number): CardWinrateData {
@@ -29,9 +63,113 @@ function newCardWinrate(grpId: number): CardWinrateData {
     sideOutLosses: 0,
     initHandWins: 0,
     initHandsLosses: 0,
+    initHandCastGames: 0,
+    initHandGamesWithCastData: 0,
     colors: {},
     mulligans: 0,
   };
+}
+
+function mainboardCounts(
+  cards: CardObject[],
+  resolve: (id: number) => number
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  cards.forEach((card) => {
+    const id = resolve(card.id);
+    counts.set(id, (counts.get(id) || 0) + card.quantity);
+  });
+  return counts;
+}
+
+function recordHandImpact(
+  counts: Map<number, number>,
+  openingHand: Set<number>,
+  winrates: Record<number, CardWinrateData>,
+  outcome: keyof Winrate
+): void {
+  counts.forEach((quantity, id) => {
+    if (quantity <= 0) return;
+    const record = winrates[id] || newCardWinrate(id);
+    if (!record.handImpact)
+      record.handImpact = {
+        withCard: emptyWinrate(),
+        withoutCard: emptyWinrate(),
+      };
+    record.handImpact[openingHand.has(id) ? "withCard" : "withoutCard"][
+      outcome
+    ] += 1;
+    // eslint-disable-next-line no-param-reassign
+    winrates[id] = record;
+  });
+}
+
+function recordDeckMatchDetails(
+  deck: StatsDeck,
+  match: InternalMatch,
+  opponentColors: number,
+  resolveCard: (id: number) => number
+): void {
+  const details = deck.details || emptyDeckStatistics();
+  // eslint-disable-next-line no-param-reassign
+  deck.details = details;
+  const manaStats = actionLogManaStats(match);
+  let gameMainboard: Map<number, number> | undefined = mainboardCounts(
+    match.playerDeck.mainDeck || [],
+    resolveCard
+  );
+  let previousGame = -1;
+
+  Object.keys(match.gameStats).forEach((key) => {
+    const gameNumber = Number(key);
+    const game = match.gameStats[gameNumber];
+    if (!game || gameNumber !== previousGame + 1) gameMainboard = undefined;
+    previousGame = gameNumber;
+    if (!game) return;
+
+    recordDeckGameStatistics(
+      details,
+      match,
+      gameNumber,
+      opponentColors,
+      manaStats[gameNumber]
+    );
+
+    // A post-sideboard deck snapshot is authoritative. Older games may have
+    // only the incremental changes relative to the preceding game.
+    if (gameNumber > 0) {
+      if (game.deck?.mainDeck?.length) {
+        gameMainboard = mainboardCounts(game.deck.mainDeck, resolveCard);
+      } else if (gameMainboard && game.sideboardChanges) {
+        const counts = gameMainboard;
+        game.sideboardChanges.added?.forEach((id) => {
+          const card = resolveCard(id);
+          counts.set(card, (counts.get(card) || 0) + 1);
+        });
+        game.sideboardChanges.removed?.forEach((id) => {
+          const card = resolveCard(id);
+          counts.set(card, (counts.get(card) || 0) - 1);
+        });
+      } else {
+        gameMainboard = undefined;
+      }
+    }
+
+    const hand = game.handsDrawn?.[game.handsDrawn.length - 1];
+    if (
+      gameMainboard &&
+      game.winner > 0 &&
+      hand?.length &&
+      hand.every((id) => database.card(id))
+    ) {
+      recordHandImpact(
+        gameMainboard,
+        new Set(hand.map(resolveCard)),
+        deck.cardWinrates,
+        game.winner === match.player.seat ? "wins" : "losses"
+      );
+    }
+  });
 }
 
 export interface AggregatedStats {
@@ -56,7 +194,8 @@ export interface AggregatedStats {
 
 export default function aggregateStats(
   matchesList: MatchData[],
-  matchFilters?: Filters<MatchData>
+  matchFilters?: Filters<MatchData>,
+  includeDeckDetails = true
 ): AggregatedStats {
   // Defaults
   const stats: AggregatedStats = {
@@ -105,6 +244,7 @@ export default function aggregateStats(
         ? card.LinkedFaceGrpIds[0] || grpId
         : grpId;
     const cardName = database.card(cardGrpId)?.Name || "";
+    if (!cardName) return cardGrpId;
     if (!deckCardsGRPIds[deckHash]) {
       deckCardsGRPIds[deckHash] = {};
     }
@@ -162,11 +302,11 @@ export default function aggregateStats(
     let pColorBits = playerColors.getBits();
     let oColorBits = oppColors.getBits();
 
-    if (pColorBits > 31 && pColorBits !== 32) {
+    if (pColorBits > 32) {
       pColorBits -= 32;
     }
 
-    if (oColorBits > 31 && oColorBits !== 32) {
+    if (oColorBits > 32) {
       oColorBits -= 32;
     }
 
@@ -304,12 +444,24 @@ export default function aggregateStats(
           : 0;
     }
 
-    const winrates = stats.deckIndex[deckHash].cardWinrates;
+    const deckStats = stats.deckIndex[deckHash];
+    const winrates = deckStats.cardWinrates;
+    if (includeDeckDetails) {
+      recordDeckMatchDetails(deckStats, match.internalMatch, oColorBits, (id) =>
+        getSetGRPID(deckHash, id)
+      );
+    }
     // Cards winrates
     let addDelta: number[] = [];
     let remDelta: number[] = [];
-    Object.values(match.internalMatch.gameStats).forEach((game) => {
+    Object.keys(match.internalMatch.gameStats).forEach((gameNumber) => {
+      const game = match.internalMatch.gameStats[Number(gameNumber)];
       if (game) {
+        recordFirstHandResult(
+          deckStats,
+          match.internalMatch,
+          Number(gameNumber)
+        );
         const gameCards: number[] = [];
         const wins = game.winner === playerSeat ? 1 : 0;
         const losses = game.winner > 0 && game.winner !== playerSeat ? 1 : 0;
@@ -347,12 +499,23 @@ export default function aggregateStats(
           // Initial hand
           if (hand) {
             if (index == game.handsDrawn.length - 1) {
+              // Each game is one opening-hand sample for a card, even when
+              // several copies or printings of it were in the hand.
+              const openingHandCards = new Set<number>();
               hand.forEach((id) => {
-                const grpId = getSetGRPID(deckHash, id);
+                openingHandCards.add(getSetGRPID(deckHash, id));
+              });
+              openingHandCards.forEach((grpId) => {
                 // define
                 if (!winrates[grpId]) winrates[grpId] = newCardWinrate(grpId);
                 winrates[grpId].initHandWins += wins;
                 winrates[grpId].initHandsLosses += losses;
+                if (Array.isArray(game.cardsCast)) {
+                  winrates[grpId].initHandGamesWithCastData += wins + losses;
+                  if (gameCards.includes(grpId)) {
+                    winrates[grpId].initHandCastGames += wins + losses;
+                  }
+                }
               });
             } else {
               hand.forEach((id) => {

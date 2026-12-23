@@ -9,14 +9,20 @@ import { CardObject, DbCardDataV2 } from "../../../types";
 import { CardWinrateData, StatsDeck } from "../../../types/dbTypes";
 import { AggregatedStats } from "../../../utils/aggregateStats";
 import compareCards from "../../../utils/compareCards";
+import { sumWinrates, winrateDifference } from "../../../utils/deckStatistics";
+import getLocalSetting from "../../../utils/getLocalSetting";
 import getWinrateClass from "../../../utils/getWinrateClass";
 import getWinrateValue from "../../../utils/getWinrateValue";
 import database from "../../../utils/mtga/database";
 import Deck from "../../../utils/mtga/deck";
+import setLocalSetting from "../../../utils/setLocalSetting";
 import CardTile from "../../CardTile";
+import Separator from "../../Separator";
 import Button from "../../ui/Button";
 import Section from "../../ui/Section";
 import Select from "../../ui/Select";
+import DeckStatisticsTables, { formatDifference } from "./DeckStatisticsTables";
+import FirstHandTable from "./FirstHandTable";
 
 function sortByLastUsed(a: StatsDeck, b: StatsDeck) {
   if (a.lastUsed > b.lastUsed) return -1;
@@ -31,6 +37,7 @@ interface LineData {
   name: string;
   winrate: number;
   initHandWinrate: number;
+  handImpact: number | undefined;
   sidedIn: number;
   sidedOut: number;
   sideInWinrate: number;
@@ -65,6 +72,9 @@ function cardWinrateLineData(
     name,
     winrate,
     initHandWinrate,
+    handImpact: wr.handImpact
+      ? winrateDifference(wr.handImpact.withCard, wr.handImpact.withoutCard)
+      : undefined,
     sidedIn: wr.sidedIn,
     sidedOut: wr.sidedOut,
     sideInWinrate,
@@ -83,6 +93,7 @@ function cardWinrateLine(line: LineData): JSX.Element {
     name,
     winrate,
     initHandWinrate,
+    handImpact,
     sidedIn,
     sidedOut,
     sideInWinrate,
@@ -91,6 +102,30 @@ function cardWinrateLine(line: LineData): JSX.Element {
     avgFirstTurn,
     mulligans,
   } = line;
+
+  const castGames = wr.wins + wr.losses;
+  const handGames = wr.initHandWins + wr.initHandsLosses;
+  const withRecord = wr.handImpact?.withCard;
+  const withoutRecord = wr.handImpact?.withoutCard;
+  const withGames = withRecord ? withRecord.wins + withRecord.losses : 0;
+  const withoutGames = withoutRecord
+    ? withoutRecord.wins + withoutRecord.losses
+    : 0;
+  const impactTitle = `With card in opening hand: ${
+    withRecord?.wins || 0
+  } wins / ${withGames} games. Without card: ${
+    withoutRecord?.wins || 0
+  } wins / ${withoutGames} games. Based on games with the card in the deck and a recorded opening hand.`;
+  const castDataGames = wr.initHandGamesWithCastData;
+  // Lands are played, and the recorded cast list only contains spells.
+  const showHandCast =
+    handGames > 0 && !cardObj.Types.toLowerCase().includes("land");
+  const handCastRecord =
+    castDataGames > 0 ? `${wr.initHandCastGames}/${castDataGames}` : "—";
+  const handCastTitle =
+    castDataGames > 0
+      ? ` Cast in ${handCastRecord} of those games with recorded cast data.`
+      : " Cast records unavailable for these games.";
 
   return (
     <div className="card-wr-line" key={`${cardObj.GrpId}-${name}`}>
@@ -106,22 +141,61 @@ function cardWinrateLine(line: LineData): JSX.Element {
         />
       </div>
       <div
-        title={`sample size: ${wr.wins + wr.losses}`}
+        title={`sample size: ${castGames}`}
         className={`${getWinrateClass(
           winrate / 100,
           true
         )} ${"card-wr-item"} ${"card-wr-line-wr"}`}
       >
-        {winrate >= 0 ? `${winrate}%` : "-"}
+        <span>
+          {winrate >= 0 ? `${winrate}%` : "-"}
+          {castGames > 0 && (
+            <span className="card-wr-detail"> ({castGames})</span>
+          )}
+        </span>
       </div>
       <div
-        title={`sample size: ${wr.initHandWins + wr.initHandsLosses}`}
+        title={`${
+          wr.initHandWins
+        } wins / ${handGames} games with this card in the last recorded opening hand.${
+          showHandCast ? handCastTitle : ""
+        }`}
         className={`${getWinrateClass(
           initHandWinrate / 100,
           true
-        )} ${"card-wr-item"} ${"card-wr-line-hand-wr"}`}
+        )} card-wr-item card-wr-line-hand-wr card-wr-hand-record`}
       >
-        {initHandWinrate >= 0 ? `${initHandWinrate}%` : "-"}
+        <div>
+          {initHandWinrate >= 0 ? `${initHandWinrate}%` : "-"}
+          {handGames > 0 && (
+            <span className="card-wr-detail"> ({handGames})</span>
+          )}
+        </div>
+        {showHandCast && (
+          <div className="card-wr-detail">Cast {handCastRecord}</div>
+        )}
+      </div>
+      <div
+        title={impactTitle}
+        className="card-wr-item card-wr-line-hand-impact card-wr-hand-record"
+      >
+        <div
+          className={
+            handImpact !== undefined && handImpact > 0
+              ? "green-bright"
+              : handImpact !== undefined && handImpact < 0
+              ? "red-bright"
+              : ""
+          }
+        >
+          {formatDifference(handImpact)}
+        </div>
+        {withoutRecord && withoutGames > 0 && (
+          <div className="card-wr-detail">
+            Without {getWinrateValue(withoutRecord.wins, withoutRecord.losses)}%
+            ({withoutGames})
+          </div>
+        )}
       </div>
       <div className="card-wr-item card-wr-line-mulls">{mulligans}</div>
       <div className="card-wr-item card-wr-line-sided-in">{sidedIn}</div>
@@ -160,7 +234,15 @@ function cardWinrateLine(line: LineData): JSX.Element {
   );
 }
 
-const ALL_VERSIONS = 99;
+const ALL_VERSIONS = "all";
+
+function readSelectedVersions(): Record<string, string> {
+  try {
+    return JSON.parse(getLocalSetting("deckStatisticsVersions")) || {};
+  } catch (e) {
+    return {};
+  }
+}
 
 interface CardsWinratesViewProps {
   dbDeck: StatsDeck;
@@ -197,16 +279,25 @@ export default function CardsWinratesView(
     winrate: 0,
   };
 
-  const decks = fullStats.decks[dbDeck.id];
+  const decks = fullStats.decks[dbDeck.id] || [];
 
   const allDecksStats = decks
     .map((d) => fullStats.deckIndex[d])
     .sort(sortByLastUsed);
 
-  const [currentDeckVersion, setCurrentDeckVersion] = useState(0);
+  const [selectedVersions, setSelectedVersions] =
+    useState(readSelectedVersions);
+  const deckKey = JSON.stringify([dbDeck.playerId, dbDeck.id]);
+  const savedVersion = selectedVersions[deckKey];
+  const selectedDeck = allDecksStats.find((v) => v.deckHash === savedVersion);
+  const currentDeckVersion =
+    savedVersion === ALL_VERSIONS
+      ? ALL_VERSIONS
+      : (selectedDeck || allDecksStats[0])?.deckHash || ALL_VERSIONS;
 
   let allGames = 0;
-  const deckHashesToName = allDecksStats.map((v, index) => {
+  const deckHashesToName: Record<string, string> = {};
+  allDecksStats.forEach((v, index) => {
     const lastUsed = new Date(v.lastUsed);
     allGames += v.totalGames;
 
@@ -239,8 +330,26 @@ export default function CardsWinratesView(
           v.cardWinrates[cid].initHandWins;
         allVStats.cardWinrates[cid].initHandsLosses +=
           v.cardWinrates[cid].initHandsLosses;
+        allVStats.cardWinrates[cid].initHandCastGames +=
+          v.cardWinrates[cid].initHandCastGames;
+        allVStats.cardWinrates[cid].initHandGamesWithCastData +=
+          v.cardWinrates[cid].initHandGamesWithCastData;
+        const existingImpact = allVStats.cardWinrates[cid].handImpact;
+        const incomingImpact = v.cardWinrates[cid].handImpact;
+        if (existingImpact || incomingImpact) {
+          allVStats.cardWinrates[cid].handImpact = {
+            withCard: sumWinrates([
+              existingImpact?.withCard,
+              incomingImpact?.withCard,
+            ]),
+            withoutCard: sumWinrates([
+              existingImpact?.withoutCard,
+              incomingImpact?.withoutCard,
+            ]),
+          };
+        }
         allVStats.cardWinrates[cid].losses += v.cardWinrates[cid].losses;
-        allVStats.cardWinrates[cid].wins += v.cardWinrates[cid].losses;
+        allVStats.cardWinrates[cid].wins += v.cardWinrates[cid].wins;
         allVStats.cardWinrates[cid].mulligans += v.cardWinrates[cid].mulligans;
         allVStats.cardWinrates[cid].sideInLosses +=
           v.cardWinrates[cid].sideInLosses;
@@ -263,27 +372,27 @@ export default function CardsWinratesView(
       }
     });
 
-    return `v${allDecksStats.length - index} - ${lastUsed.toDateString()} - ${
-      v.totalGames
-    } games`;
+    deckHashesToName[v.deckHash] = `v${
+      allDecksStats.length - index
+    } - ${lastUsed.toDateString()} - ${v.totalGames} games`;
   });
 
   deckHashesToName[ALL_VERSIONS] = `All versions - ${allGames} games`;
 
-  const deck =
+  const activeDeck =
     currentDeckVersion === ALL_VERSIONS
-      ? new Deck({}, allVStats.mainDeck || [], allVStats.sideboard || [])
-      : new Deck(
-          {},
-          allDecksStats[currentDeckVersion]?.mainDeck || [],
-          allDecksStats[currentDeckVersion]?.sideboard || []
-        );
+      ? allVStats
+      : fullStats.deckIndex[currentDeckVersion];
+  const selectedDecks =
+    currentDeckVersion === ALL_VERSIONS ? allDecksStats : [activeDeck];
+  const deck = new Deck(
+    {},
+    activeDeck.mainDeck || [],
+    activeDeck.sideboard || []
+  );
 
   const data = useMemo(() => {
-    const winrates =
-      currentDeckVersion === ALL_VERSIONS
-        ? allVStats.cardWinrates
-        : allDecksStats[currentDeckVersion].cardWinrates || {};
+    const winrates = activeDeck.cardWinrates;
 
     if (!winrates) return [];
     return Object.keys(winrates).map((grpid) => {
@@ -294,7 +403,7 @@ export default function CardsWinratesView(
             cardObj: null,
           };
     });
-  }, [fullStats, currentDeckVersion]);
+  }, [fullStats, dbDeck.id, currentDeckVersion]);
 
   deck.sortMainboard(compareCards);
   deck.sortSideboard(compareCards);
@@ -315,6 +424,11 @@ export default function CardsWinratesView(
         Header: "First Hand WR",
         accessor: "initHandWinrate",
         class: "card-wr-line-hand-wr",
+      },
+      {
+        Header: "Hand Impact",
+        accessor: "handImpact",
+        class: "card-wr-line-hand-impact",
       },
       {
         Header: "Mulliganed",
@@ -363,8 +477,6 @@ export default function CardsWinratesView(
     useSortBy
   );
 
-  console.log(rows);
-
   return (
     <div className="cards-wr-view-grid">
       <Section
@@ -383,24 +495,46 @@ export default function CardsWinratesView(
           justifyContent: "center",
         }}
       >
+        <Separator>Deck Statistics</Separator>
         <Select
-          style={{ margin: "8px auto 0", width: "300px" }}
-          options={deckHashesToName}
-          current={deckHashesToName[currentDeckVersion]}
+          style={{ margin: "8px auto", width: "300px" }}
+          options={[...allDecksStats.map((v) => v.deckHash), ALL_VERSIONS]}
+          current={currentDeckVersion}
+          optionFormatter={(opt) => deckHashesToName[opt]}
           callback={(opt: string): void => {
-            setCurrentDeckVersion(deckHashesToName.findIndex((v) => v === opt));
+            const next = { ...readSelectedVersions(), [deckKey]: opt };
+            setLocalSetting("deckStatisticsVersions", JSON.stringify(next));
+            setSelectedVersions(next);
           }}
         />
+      </Section>
+      <Section style={{ gridArea: "first-hand", flexDirection: "column" }}>
+        <Separator>First Hand</Separator>
+        <FirstHandTable decks={selectedDecks} />
+      </Section>
+      <DeckStatisticsTables
+        decks={selectedDecks}
+        allVersions={allDecksStats}
+        selected={currentDeckVersion}
+        versionLabels={deckHashesToName}
+      />
+      <Section
+        style={{ padding: "16px", gridArea: "table", flexDirection: "column" }}
+      >
+        <Separator>Card Winrates</Separator>
         <div
           className="settings-note"
           style={{ margin: "auto", padding: "16px", textAlign: "center" }}
         >
-          All winrates shown correspond to the times when the card in question
-          was cast during a game, except for the &quot;Sided out WR&quot;
-          column.
+          Cast WR and Sided In WR count games in which the card was cast. First
+          Hand WR shows the game winrate with the card in the last recorded
+          opening hand, the number of such games in parentheses, and how often
+          the card was cast in those games with cast records. Sided Out WR
+          counts games in which the sided-out card was absent from the cards
+          played. Hand Impact compares the winrates with and without the card in
+          the opening hand across games where it was in the deck. The difference
+          is shown in percentage points.
         </div>
-      </Section>
-      <Section style={{ padding: "16px", gridArea: "table" }}>
         <div className="card-wr-stats">
           <div className="card-wr-line">
             {headerGroups.map((headerGroup: any) => {
@@ -437,7 +571,7 @@ export default function CardsWinratesView(
             if (q > 0 && row.original.cardObj !== null) {
               return cardWinrateLine({ ...row.original, quantity: q });
             }
-            return <></>;
+            return null;
           })}
           <div className="card-wr-line">
             {headerGroups.map((headerGroup: any) => {
@@ -464,7 +598,7 @@ export default function CardsWinratesView(
             if (q > 0 && row.original.cardObj !== null) {
               return cardWinrateLine({ ...row.original, quantity: q });
             }
-            return <></>;
+            return null;
           })}
         </div>
       </Section>

@@ -2,8 +2,83 @@
   display: grid;
   grid-template-columns: 1fr;
   gap: 16px;
-  grid-template-rows: auto auto auto;
-  grid-template-areas: "controls" "desc" "table";
+  grid-template-rows: auto auto auto auto auto;
+  grid-template-areas: "controls" "desc" "first-hand" "details" "table";
+
+  .deck-statistics-panels {
+    grid-area: details;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+    gap: 16px;
+    align-items: start;
+    min-width: 0;
+  }
+
+  .deck-stats-panel {
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .deck-stats-wide {
+    grid-column: 1 / -1;
+  }
+
+  .deck-stats-matchup {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+
+  .first-hand-note {
+    margin: 8px auto;
+    text-align: center;
+  }
+
+  .first-hand-table {
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+    table-layout: fixed;
+    border-spacing: 1px;
+    text-align: center;
+    font-size: 14px;
+
+    th,
+    td {
+      background-color: rgba(0, 0, 0, 0.75);
+      color: var(--color-light);
+      height: 32px;
+      padding: 0 4px;
+    }
+
+    .first-hand-samples {
+      color: var(--color-text-dark);
+      font-size: 12px;
+    }
+  }
+
+  .version-comparison-table {
+    max-width: 1100px;
+
+    th:first-child {
+      width: 35%;
+    }
+
+    .selected-version th,
+    .selected-version td {
+      background-color: var(--color-card-tile-active);
+    }
+  }
+
+  .mana-consistency-table th:first-child {
+    width: 40%;
+  }
+
+  .opening-curve-table {
+    max-width: 1100px;
+  }
 
   .card-wr-stats {
     display: flex;
@@ -19,6 +94,7 @@
       minmax(300px, 30%)
       minmax(48px, 1fr)
       minmax(56px, 1.2fr)
+      minmax(112px, 1.4fr)
       minmax(48px, 1fr)
       minmax(48px, 1fr)
       minmax(48px, 1fr)
@@ -41,7 +117,8 @@
     justify-content: center;
     white-space: nowrap;
 
-    .sort-asc, .sort-desc {
+    .sort-asc,
+    .sort-desc {
       right: 4px;
     }
   }
@@ -59,31 +136,46 @@
     grid-area: 1 / 3 / 1 / 4;
   }
 
-  .card-wr-line-mulls {
+  .card-wr-line-hand-impact {
     grid-area: 1 / 4 / 1 / 5;
   }
 
-  .card-wr-line-sided-in {
+  .card-wr-hand-record {
+    flex-direction: column;
+    line-height: 15px;
+    min-height: 32px;
+  }
+
+  .card-wr-detail {
+    color: var(--color-text-dark);
+    font-size: 11px;
+  }
+
+  .card-wr-line-mulls {
     grid-area: 1 / 5 / 1 / 6;
   }
 
-  .card-wr-line-sided-out {
+  .card-wr-line-sided-in {
     grid-area: 1 / 6 / 1 / 7;
   }
 
-  .card-wr-line-sided-in-wr {
+  .card-wr-line-sided-out {
     grid-area: 1 / 7 / 1 / 8;
   }
 
-  .card-wr-line-sided-out-wr {
+  .card-wr-line-sided-in-wr {
     grid-area: 1 / 8 / 1 / 9;
   }
 
-  .card-wr-line-avg-turn {
+  .card-wr-line-sided-out-wr {
     grid-area: 1 / 9 / 1 / 10;
   }
 
-  .card-wr-line-avg-first {
+  .card-wr-line-avg-turn {
     grid-area: 1 / 10 / 1 / 11;
+  }
+
+  .card-wr-line-avg-first {
+    grid-area: 1 / 11 / 1 / 12;
   }
 }

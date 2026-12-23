@@ -55,7 +55,7 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
 
   const dispatch = useDispatch();
   const history = useHistory();
-  const params = useParams<{ page: string; id: string }>();
+  const { id: deckId } = useParams<{ page: string; id: string }>();
 
   const [dbDeck, setDbDeck] = useState<StatsDeck>();
   const deckArt = useCardArtCrop(dbDeck?.deckTileId || DEFAULT_TILE);
@@ -67,7 +67,7 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
   const savedDecks = useSavedDecks();
 
   useEffect(() => {
-    const hashes = fullStats?.decks[params.id];
+    const hashes = fullStats?.decks[deckId];
     if (fullStats && hashes) {
       let latestTimestamp = fullStats.deckIndex[hashes[0]].lastUsed;
       let latestHash = hashes[0];
@@ -85,12 +85,12 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
 
     // Not a played deck — fall back to a saved deck read from memory. Same
     // view, just no match history / winrates.
-    const saved = savedDecks.find((d) => d.deckId === params.id);
+    const saved = savedDecks.find((d) => d.deckId === deckId);
     if (saved) {
       setDbDeck(savedDeckToStatsDeck(saved));
       setIsPlayed(false);
     }
-  }, [fullStats, params, savedDecks]);
+  }, [fullStats, deckId, savedDecks]);
 
   const deck = new Deck(
     {
@@ -127,8 +127,10 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
   };
 
   useEffect(() => {
+    // Statistics and saved decks load asynchronously and replace dbDeck.
+    // Only navigation to a different deck should reset the selected view.
     setDeckView(VIEW_REGULAR);
-  }, [dbDeck]);
+  }, [deckId]);
 
   const arenaExport = (): void => {
     deck.sortMainboard(compareCards);
@@ -196,7 +198,7 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
         {deckView == VIEW_CHANGES && isPlayed && (
           <ChangesDeckView setRegularView={regularView} />
         )}
-        {deckView == VIEW_WINRATES && isPlayed && dbDeck && fullStats && (
+        {deckView == VIEW_WINRATES && dbDeck && fullStats && (
           <CardsWinratesView
             fullStats={fullStats}
             dbDeck={dbDeck}
@@ -228,7 +230,7 @@ export default function DeckView(props: DeckViewProps): JSX.Element {
                 <Button
                   style={{ margin: "16px" }}
                   className="button-simple"
-                  text="Card Winrates"
+                  text="Deck Statistics"
                   onClick={deckWinratesView}
                 />
               )}
